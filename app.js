@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=3381d80';
+import { renderWorkbook, renderPdfThumb } from './viewer.js?v=99349d1';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -29,7 +29,7 @@ let menuOff = new Set();  // 대리점: 본사가 꺼 둔 메뉴 (agency_menus)
 const MENU_DEFS = [['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의'], ['contracts', '전자계약', '대표자만'], ['myagency', '우리 대리점', '대표자만']];
 const menuOn = (k) => isAdmin() || !menuOff.has(k);
 const ST0 = { tab: 'home', agency: null, filter: 'all', postId: null, compose: false,
-             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', ctId: null, ctEdit: null, ctFilter: null };
+             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null };
 const st = { ...ST0 };
 // 로그인/로그아웃 때 보던 화면을 모두 지우고 첫 화면(공지사항)부터
 function resetAll() { Object.assign(st, ST0); booted = false; me = null; libOpen.clear(); window.scrollTo(0, 0); }
@@ -233,7 +233,7 @@ function resetView() {
 }
 
 // ---------------- 브라우저 뒤로가기: 사이트 안에서 이전 화면으로 ----------------
-const NAV_KEYS = ['tab', 'agency', 'filter', 'postId', 'compose', 'q', 'obId', 'obEdit', 'obFilter', 'faqCat', 'noticeId', 'noticeEdit', 'libCat', 'libPage', 'libEdit', 'ctId', 'ctEdit'];
+const NAV_KEYS = ['tab', 'agency', 'filter', 'postId', 'compose', 'q', 'obId', 'obEdit', 'obFilter', 'faqCat', 'noticeId', 'noticeEdit', 'libCat', 'libPage', 'libEdit', 'ctId', 'ctEdit', 'isQ', 'isCat'];
 const navSnap = () => JSON.stringify(NAV_KEYS.map((k) => st[k] ?? null));
 let navFromPop = false;
 function syncHistory() {
@@ -300,7 +300,7 @@ async function render() {
     qCnt = answered.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(lastCmt(p).created_at)).length;
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
-  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['onboarding', '개설 신청', '📝', obPending],
+  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['onboarding', '개설 신청', '📝', obPending],
     ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢']].filter(([k]) => isSuper() || k !== 'agencies');
   const inHq = isAdmin() && HQ_TABS.some(([k]) => k === st.tab);
   const hqSum = HQ_TABS.reduce((a, t) => a + (t[3] || 0), 0);
@@ -381,7 +381,129 @@ async function render() {
     if (st.tab === 'users') return await viewUsers(main);
     if (st.tab === 'agencies') return isSuper() ? await viewAgencies(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'menus') return isAdmin() ? await viewMenus(main) : viewHome(main, { pendingCnt });
+    if (st.tab === 'issues') return isAdmin() ? await viewIssues(main) : viewHome(main, { pendingCnt });
   } catch (e) { fail(e); main.innerHTML = '<div class="empty">불러오지 못했습니다.</div>'; }
+}
+
+// =====================================================================
+//  기술 이슈 (본사 전용) — 주간 영업일지에서 뽑은 기술 이슈·기능 제약 모음
+//  검색: 동의어 확장 + 글자 2개 묶음(바이그램) 유사도 → 표현이 달라도 비슷한 이슈를 찾음
+// =====================================================================
+const ISSUE_CATS = [['pay', '카드 승인·취소'], ['dev', '단말기·리더기'], ['pos', 'EasyPOS·키오스크·오더'], ['easy', '간편결제·QR'],
+  ['connect', '네이버 커넥트·플레이스'], ['data', '매출 전송·전문'], ['api', '외부 연동·API'], ['fuel', '주유·충전소'], ['sec', '보안·인증']];
+const ISSUE_CAT = Object.fromEntries(ISSUE_CATS);
+const ISSUE_ST = { '해결': 'ok', '진행': 'ing', '미정': 'todo', '불가': 'no', '참고': 'ref' };
+// 같은 뜻으로 쓰이는 말 묶음 (검색어 하나가 묶음에 들어 있으면 묶음 전체로 찾음)
+const ISSUE_SYN = [
+  ['먹통', '멈춤', '멈춰', '프리징', '다운', '응답없음', '무반응', '안켜', '꺼짐', '재부팅', '리부팅', '튕김', '버벅'],
+  ['오류', '에러', '실패', '안됨', '안되', '불가', '장애', '문제', '이상'],
+  ['승인', '결제', '거래'], ['취소', '환불', '반품', '망취소'],
+  ['이지포스', 'easypos', '포스', 'pos'], ['키오스크', 'kiosk', '무인'], ['테이블오더', '태블릿', '전자메뉴판', '오더', '주문'],
+  ['단말기', '단말', '리더기', '카드리더', '서명패드', '사인패드', 'cat', 'ic리더'],
+  ['큐알', 'qr', '바코드', '스캔', '스캐너'], ['간편결제', '페이', '카카오페이', '네이버페이', '삼성페이', '애플페이', '제로페이', '페이코'],
+  ['네이버', '커넥트', '플레이스', '스마트플레이스'], ['전송', '전문', '매출', '집계', '정산', '누락'],
+  ['연동', 'api', '인터페이스', '외부', '모듈', 'sdk'], ['주유', '주유소', '셀프주유', 'ods'], ['충전', '충전소', 'ev', '전기차', '충전기'],
+  ['인증', '인증서', '보안', '무결성', '암호', '키'], ['프린터', '출력', '영수증', '인쇄', '용지'],
+  ['와이파이', 'wifi', '무선', '랜', '통신', '네트워크', '인터넷', 'lte'], ['업데이트', '패치', '버전', '펌웨어', '커널'],
+  ['느림', '지연', '속도', '오래', '늦'], ['요청', '개발', '기능', '추가', '지원', '제약'],
+];
+const isNorm = (t) => String(t || '').toLowerCase().replace(/[\s·.,/()\-_]+/g, '');
+const bigrams = (t) => { const s = isNorm(t), out = new Set(); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); if (s.length === 1) out.add(s); return out; };
+function issueTerms(q) {
+  return cleanQ(q).split(/\s+/).filter(Boolean).map((w) => {
+    const n = isNorm(w);
+    const grp = ISSUE_SYN.find((g) => g.some((x) => n.includes(x) || (x.length > 1 && x.includes(n) && n.length > 1)));
+    return { w: n, syn: grp ? grp.filter((x) => x !== n) : [] };
+  });
+}
+function issueScore(it, terms) {
+  const title = isNorm(it.title), body = isNorm(`${it.symptom} ${it.cause_action}`), kw = isNorm(it.keywords) + isNorm(ISSUE_CAT[it.cat]);
+  const all = title + body + kw;
+  let total = 0, hitTerms = 0;
+  for (const t of terms) {
+    let sc = 0;
+    if (title.includes(t.w)) sc = 10; else if (kw.includes(t.w)) sc = 8; else if (body.includes(t.w)) sc = 6;
+    else if (t.syn.some((x) => all.includes(x))) sc = 4;
+    else if (t.w.length >= 3) { // 비슷한 표현: 바이그램이 절반 이상 겹치면
+      const bg = bigrams(t.w), have = bigrams(all); let m = 0; bg.forEach((b) => { if (have.has(b)) m++; });
+      if (bg.size && m / bg.size >= 0.6) sc = 2 * (m / bg.size);
+    }
+    if (sc) hitTerms++; total += sc;
+  }
+  if (!hitTerms) return 0;
+  return total * (hitTerms / terms.length) + Math.min(it.n || 1, 10) * 0.05;
+}
+let issueCache = null;
+async function viewIssues(main) {
+  if (!issueCache) {
+    const { data, error } = await sb.from('tech_issues').select('*').order('last_seen', { ascending: false }).limit(5000);
+    if (error) { main.innerHTML = '<div class="card empty">기술 이슈를 쓰려면 데이터베이스 변경(v13_tech_issues.sql)을 먼저 적용해야 합니다.</div>'; return; }
+    issueCache = data;
+  }
+  const all = issueCache;
+  const q = st.isQ, terms = q ? issueTerms(q) : [];
+  const scored = all.map((it) => ({ it, sc: terms.length ? issueScore(it, terms) : 1 })).filter((x) => x.sc > 0);
+  const pass = (it, skipCat) => (skipCat || st.isCat === '전체' || it.cat === st.isCat) && (!st.isType || it.type === st.isType) && (!st.isSt || it.status === st.isSt);
+  const list = scored.filter((x) => pass(x.it)).sort((a, b) => q ? b.sc - a.sc : st.isSort === 'freq' ? (b.it.n - a.it.n) || b.it.last_seen.localeCompare(a.it.last_seen) : b.it.last_seen.localeCompare(a.it.last_seen));
+  const cnt = (c) => scored.filter((x) => pass(x.it, true) && (c === '전체' || x.it.cat === c)).length;
+  const show = list.slice(0, st.isAll ? 1000 : 60);
+  const words = terms.flatMap((t) => [t.w, ...t.syn]).filter((w) => w.length > 1);
+  const mark = (t) => { const e = esc(t); if (!words.length) return e; const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'); return e.replace(re, '<mark>$1</mark>'); };
+  const range = all.length ? `${all.reduce((m, x) => x.first_seen < m ? x.first_seen : m, '9999')} ~ ${all.reduce((m, x) => x.last_seen > m ? x.last_seen : m, '0')}` : '';
+  main.innerHTML = `
+    <section class="faq-hero iss-hero">
+      <h2>🧰 기술 이슈</h2>
+      <p>주간 영업일지에서 모은 기술 이슈·기능 제약 ${all.length}건 (${range}) · 본사 전용</p>
+      <form class="faq-search" id="isf"><input type="search" name="q" value="${esc(q)}" placeholder="증상이나 키워드로 찾기 (예: 키오스크 멈춤, 망취소 안됨, 주유기 연동)" autocomplete="off">
+        <button class="btn primary">검색</button></form>
+    </section>
+    <div class="faq-bar"><div class="faq-tabs">${['전체', ...ISSUE_CATS.map(([k]) => k)].map((c) => `<button class="${st.isCat === c ? 'on' : ''}" data-ic="${c}">${c === '전체' ? '전체' : esc(ISSUE_CAT[c])}<em>${cnt(c)}</em></button>`).join('')}</div>
+      ${isSuper() ? '<label class="btn small" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">⬆ 이슈 파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>' : ''}</div>
+    <div class="iss-filter">
+      <span class="seg">${[['', '전체'], ['e', '🔴 장애·오류'], ['r', '🟡 기능 제약·요청']].map(([v, l]) => `<button class="${st.isType === v ? 'on' : ''}" data-it="${v}">${l}</button>`).join('')}</span>
+      <select id="isSt"><option value="">상태 전체</option>${Object.keys(ISSUE_ST).map((k) => `<option ${st.isSt === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      ${q ? '<span class="muted small">관련도순</span>' : `<select id="isSort"><option value="recent" ${st.isSort !== 'freq' ? 'selected' : ''}>최근 언급순</option><option value="freq" ${st.isSort === 'freq' ? 'selected' : ''}>자주 나온 순</option></select>`}
+    </div>
+    ${q ? `<p class="faq-result">"<b>${esc(q)}</b>" 관련 이슈 ${list.length}건 <button class="link" id="isClr">검색 지우기</button></p>` : ''}
+    <div class="faq-list iss-list">${show.length ? show.map(({ it }) => `
+      <div class="faq-item iss-item ${st.isOpen === it.id ? 'open' : ''}" data-iid="${esc(it.id)}">
+        <button type="button" class="faq-q iss-q">
+          <span class="iss-type ${it.type}" title="${it.type === 'r' ? '기능 제약·요청' : '장애·오류'}"></span>
+          <span class="faq-qt"><span class="faq-cat">${esc(ISSUE_CAT[it.cat] || it.cat)}</span>${mark(it.title)}
+            <span class="iss-sub"><span class="iss-st ${ISSUE_ST[it.status] || ''}">${esc(it.status)}</span> ${esc(it.last_seen)} · ${it.n}회 언급</span></span>
+          <span class="chev" aria-hidden="true"></span>
+        </button>
+        ${st.isOpen === it.id ? `<div class="faq-a"><div class="iss-detail">
+          <dl><dt>증상</dt><dd>${mark(it.symptom) || '-'}</dd><dt>원인·조치</dt><dd>${mark(it.cause_action) || '-'}</dd>
+          <dt>출처</dt><dd class="iss-src">${(it.sources || []).map((s) => `<span>${esc(s.d)} · ${esc(s.team)} · ${esc(s.who)}</span>`).join('')}</dd>
+          <dt>검색어</dt><dd class="muted small">${esc(it.keywords)}</dd></dl>
+          <div class="muted small">${esc(it.id)} · 처음 ${esc(it.first_seen)} · 마지막 ${esc(it.last_seen)}</div></div></div>` : ''}
+      </div>`).join('') : `<div class="faq-empty">${q ? '찾는 이슈가 없습니다. 다른 표현으로 검색해 보세요.' : '이슈가 없습니다.'}</div>`}</div>
+    ${list.length > show.length ? `<div style="text-align:center;margin:14px"><button class="btn" id="isMore">${list.length - show.length}건 더 보기</button></div>` : ''}`;
+  main.querySelector('#isf').onsubmit = (e) => { e.preventDefault(); Object.assign(st, { isQ: cleanQ(e.target.q.value), isOpen: null, isAll: false }); render(); };
+  const clr = main.querySelector('#isClr'); if (clr) clr.onclick = () => { st.isQ = ''; render(); };
+  main.querySelectorAll('[data-ic]').forEach((b) => b.onclick = () => { Object.assign(st, { isCat: b.dataset.ic, isOpen: null, isAll: false }); render(); });
+  main.querySelectorAll('[data-it]').forEach((b) => b.onclick = () => { st.isType = b.dataset.it; render(); });
+  main.querySelector('#isSt').onchange = (e) => { st.isSt = e.target.value; render(); };
+  const so = main.querySelector('#isSort'); if (so) so.onchange = (e) => { st.isSort = e.target.value; render(); };
+  const mo = main.querySelector('#isMore'); if (mo) mo.onclick = () => { st.isAll = true; render(); };
+  const imp = main.querySelector('#isImp');
+  if (imp) imp.onchange = async () => {
+    const f = imp.files[0]; if (!f) return;
+    try {
+      const rows = JSON.parse(await f.text());
+      if (!Array.isArray(rows) || !rows.every((r) => r.id && r.cat && r.title)) throw new Error('이슈 파일 형식이 아닙니다.');
+      for (let i = 0; i < rows.length; i += 100) {
+        const { error } = await sb.from('tech_issues').upsert(rows.slice(i, i + 100).map((r) => ({ ...r, updated_at: new Date().toISOString() })));
+        if (error) throw error;
+      }
+      toast(`이슈 ${rows.length}건을 반영했습니다.`); issueCache = null; render();
+    } catch (e) { fail(e); }
+  };
+  main.querySelectorAll('.iss-q').forEach((b) => b.onclick = () => {
+    const id = b.closest('.iss-item').dataset.iid; st.isOpen = st.isOpen === id ? null : id;
+    const y = window.scrollY; viewIssues(main).then(() => window.scrollTo(0, y));
+  });
 }
 
 function agencySelect() {
@@ -2150,7 +2272,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=3381d80'), import('./docfill.js?v=3381d80'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=99349d1'), import('./docfill.js?v=99349d1'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2301,7 +2423,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3381d80')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=99349d1')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -2941,7 +3063,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=3381d80');
+  const V = await import('./viewer.js?v=99349d1');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3083,7 +3205,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=3381d80');
+    const V = await import('./viewer.js?v=99349d1');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
