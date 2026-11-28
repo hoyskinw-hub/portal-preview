@@ -579,7 +579,7 @@ async function viewIssues(main) {
   });
   main.querySelectorAll('[data-ist]').forEach((b) => b.onclick = () => { st.isSt = b.dataset.ist; st.isOpen = null; render(); });
   main.querySelector('#isPer').onchange = (e) => { st.isPer = e.target.value; st.isOpen = null; render(); };
-  main.querySelectorAll('[data-iso]')((b) => b.onclick = () => { st.isSort = b.dataset.iso; render(); });
+  main.querySelectorAll('[data-iso]').forEach((b) => b.onclick = () => { st.isSort = b.dataset.iso; render(); });
   const mo = main.querySelector('#isMore'); if (mo) mo.onclick = () => { st.isAll = true; render(); };
   main.querySelectorAll('[data-kw]').forEach((b) => b.onclick = () => { Object.assign(st, { isQ: b.dataset.kw, isOpen: null, isAll: false }); render(); });
   main.querySelectorAll('[data-goto]').forEach((b) => b.onclick = () => {
