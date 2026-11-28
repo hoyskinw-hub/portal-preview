@@ -998,6 +998,20 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .iss-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
 .iss-head h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
 .iss-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.iss-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.iss-pop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 2px 0; }
+.iss-pop span { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+.iss-pop button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; color: #3a4556; cursor: pointer; }
+.iss-pop button:hover { border-color: var(--brand); color: var(--brand); }
+.iss-sim { display: flex; flex-direction: column; gap: 6px; }
+.iss-sim button { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.iss-sim button:hover { border-color: #9fb3e0; }
+.iss-sim .iss-st { margin-left: auto; flex: none; }
+.iss-admin { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.iss-admin .lbl { margin-right: 2px; }
+.iss-admin button:not(.link) { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; cursor: pointer; color: #3a4556; }
+.iss-admin button.on { background: #15223b; color: #fff; border-color: #15223b; }
+.iss-admin .link { font-size: 12px; margin-left: 6px; }
 .iss-head .btn.ghost { background: #fff; border: 1px solid var(--line); color: #3a4556; cursor: pointer; }
 .iss-search { display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #cfd6e3; border-radius: 14px; padding: 6px 6px 6px 14px; box-shadow: 0 2px 8px rgba(21,34,59,.05); }
 .iss-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px rgba(37,99,235,.12); }

@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=8aabcf7';
+import { renderWorkbook, renderPdfThumb } from './viewer.js?v=6427af7';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -433,6 +433,57 @@ function issueScore(it, terms) {
   if (!hitTerms) return 0;
   return total * (hitTerms / terms.length) + Math.min(it.n || 1, 10) * 0.05;
 }
+// 자주 나오는 키워드 (검색어 동의어 목록에서 많이 언급된 순)
+function issuePopular(all) {
+  const m = new Map();
+  all.forEach((it) => String(it.keywords || '').split(',').map((w) => w.trim()).filter((w) => w.length >= 2 && w.length <= 8 && !/^[A-Z]{1,3}-?\d/.test(w))
+    .forEach((w) => m.set(w, (m.get(w) || 0) + (it.n || 1))));
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([w]) => w);
+}
+// 비슷한 이슈 (제목·검색어 글자 묶음이 많이 겹치는 순)
+function issueSimilar(it, all) {
+  const mine = bigrams(`${it.title} ${it.keywords}`);
+  return all.filter((x) => x.id !== it.id).map((x) => {
+    const o = bigrams(`${x.title} ${x.keywords}`); let m = 0; mine.forEach((b) => { if (o.has(b)) m++; });
+    return { x, s: m / Math.max(1, Math.min(mine.size, o.size)) + (x.cat === it.cat ? 0.05 : 0) };
+  }).filter((r) => r.s >= 0.3).sort((a, b) => b.s - a.s).slice(0, 3).map((r) => r.x);
+}
+function issueCsv(rows) {
+  const head = ['번호', '카테고리', '유형', '상태', '제목', '증상', '원인·조치', '처음', '마지막', '언급 횟수', '출처'];
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = rows.map((it) => [it.id, ISSUE_CAT[it.cat] || it.cat, it.type === 'r' ? '기능 제약·요청' : '장애·오류', it.status, it.title, it.symptom, it.cause_action,
+    it.first_seen, it.last_seen, it.n, (it.sources || []).map((s) => `${s.d} ${s.who}`).join(' / ')].map(cell).join(','));
+  const blob = new Blob(['﻿' + [head.map(cell).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `기술이슈_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function issueDialog(it, main) {
+  const isEdit = !!it.id;
+  const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  modal(isEdit ? `${it.id} 이슈 편집` : '새 기술 이슈 등록', `
+    <div class="row2"><label class="field"><span>카테고리</span><select name="cat">${opt(ISSUE_CATS, it.cat || 'pos')}</select></label>
+      <label class="field"><span>유형</span><select name="type">${opt([['e', '장애·오류'], ['r', '기능 제약·요청']], it.type || 'e')}</select></label></div>
+    <div class="row2"><label class="field"><span>상태</span><select name="status">${opt(Object.keys(ISSUE_ST).map((k) => [k, k]), it.status || '진행')}</select></label>
+      <label class="field"><span>검색어 <small>(쉼표로 구분, 다른 표현·모델명)</small></span><input type="text" name="keywords" value="${esc(it.keywords || '')}" placeholder="예: 키오스크,멈춤,먹통"></label></div>
+    <label class="field"><span>제목</span><input type="text" name="title" required maxlength="120" value="${esc(it.title || '')}" placeholder="한 줄로 요약 (예: ED-754 커널 업데이트 중 먹통)"></label>
+    <label class="field"><span>증상</span><textarea name="symptom" rows="3">${esc(it.symptom || '')}</textarea></label>
+    <label class="field"><span>원인·조치</span><textarea name="cause_action" rows="3">${esc(it.cause_action || '')}</textarea></label>
+    ${isEdit ? '' : '<p class="hint">출처에는 오늘 날짜와 등록자 이름이 남습니다.</p>'}`,
+  async (v) => {
+    const row = { cat: v.cat, type: v.type, status: v.status, keywords: v.keywords.trim(), title: v.title.trim(), symptom: v.symptom.trim(), cause_action: v.cause_action.trim(), updated_at: new Date().toISOString() };
+    if (isEdit) {
+      const { error } = await sb.from('tech_issues').update(row).eq('id', it.id); if (error) throw error;
+      Object.assign(it, row); st.isOpen = it.id; toast('저장했습니다.');
+    } else {
+      const max = (issueCache || []).reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0);
+      const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+      Object.assign(row, { id: 'I' + String(max + 1).padStart(3, '0'), sources: [{ d: today, team: '본사', who: me.contact_name || me.email }], first_seen: today, last_seen: today, n: 1 });
+      const { error } = await sb.from('tech_issues').insert(row); if (error) throw error;
+      issueCache = [row, ...(issueCache || [])]; Object.assign(st, { isOpen: row.id, isQ: '', isCat: '전체', isType: '', isSt: '' }); toast(`${row.id} 이슈를 등록했습니다.`);
+    }
+    viewIssues(main);
+  }, isEdit ? '저장' : '등록', true);
+}
 let issueCache = null;
 async function viewIssues(main) {
   if (!issueCache) {
@@ -475,7 +526,10 @@ async function viewIssues(main) {
         </div>
         <h4 class="iss-h">언급 이력 <em>${srcs.length}건 · ${ymd(it.first_seen)} ~ ${ymd(it.last_seen)}</em></h4>
         <ul class="iss-tl">${srcs.map((s) => `<li><b>${ymd(s.d)}</b><span>${esc(s.who)}</span><i>${esc(s.team)}</i></li>`).join('')}</ul>
-        <div class="iss-foot"><span>${esc(it.id)}</span>${it.keywords ? `<span>검색어: ${esc(it.keywords)}</span>` : ''}</div>
+        ${(() => { const sim = issueSimilar(it, all); return sim.length ? `<h4 class="iss-h">비슷한 이슈</h4><div class="iss-sim">${sim.map((x) => `<button type="button" data-goto="${esc(x.id)}"><span class="iss-cat c-${esc(x.cat)}">${esc(ISSUE_CAT[x.cat] || x.cat)}</span>${esc(x.title)}<span class="iss-st ${ISSUE_ST[x.status] || ''}">${esc(x.status)}</span></button>`).join('')}</div>` : ''; })()}
+        <div class="iss-foot"><span>${esc(it.id)}</span>${it.keywords ? `<span>검색어: ${esc(it.keywords)}</span>` : ''}
+          ${isSuper() ? `<span class="iss-admin"><span class="lbl">상태 변경</span>${Object.keys(ISSUE_ST).map((k) => `<button type="button" class="${it.status === k ? 'on' : ''}" data-setst="${k}">${k}</button>`).join('')}
+            <button type="button" class="link" data-iedit="${esc(it.id)}">편집</button><button type="button" class="link danger" data-idel="${esc(it.id)}">삭제</button></span>` : ''}</div>
       </div>` : ''}
     </article>`;
   };
@@ -483,11 +537,16 @@ async function viewIssues(main) {
   main.innerHTML = `<div class="iss">
     <div class="iss-head">
       <div><h2>🧰 기술 이슈</h2><p>주간 영업일지에서 모은 기술 이슈·기능 제약 · ${ymd(first)} ~ ${ymd(last)} · 본사 전용</p></div>
-      ${isSuper() ? '<label class="btn small ghost" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">⬆ 이슈 파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>' : ''}
+      <div class="iss-acts">
+        <button type="button" class="btn small ghost" id="isCsv" title="지금 보이는 조건의 이슈를 엑셀(CSV)로 받기">⬇ 엑셀로 받기</button>
+        ${isSuper() ? `<label class="btn small ghost" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">⬆ 파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>
+        <button type="button" class="btn small primary" id="isAdd">＋ 이슈 등록</button>` : ''}
+      </div>
     </div>
     <form class="iss-search" id="isf"><span class="ico" aria-hidden="true">🔍</span>
       <input type="search" name="q" value="${esc(q)}" placeholder="증상·키워드로 찾기 — 예: 키오스크 멈춤, 망취소, 주유기 연동" autocomplete="off">
       ${q ? '<button type="button" class="iss-x" id="isClr" aria-label="검색 지우기">✕</button>' : ''}<button class="btn primary">검색</button></form>
+    ${q ? '' : `<div class="iss-pop"><span>자주 나오는 키워드</span>${issuePopular(all).map((w) => `<button type="button" data-kw="${esc(w)}">${esc(w)}</button>`).join('')}</div>`}
     <div class="iss-stats">
       ${stat('all', q ? '검색 결과' : '전체 이슈', cntType(''), !st.isType && !st.isSt)}
       ${stat('e', '장애·오류', cntType('e'), st.isType === 'e', 'e')}
@@ -519,6 +578,27 @@ async function viewIssues(main) {
   main.querySelectorAll('[data-ist]').forEach((b) => b.onclick = () => { st.isSt = b.dataset.ist; st.isOpen = null; render(); });
   main.querySelectorAll('[data-iso]').forEach((b) => b.onclick = () => { st.isSort = b.dataset.iso; render(); });
   const mo = main.querySelector('#isMore'); if (mo) mo.onclick = () => { st.isAll = true; render(); };
+  main.querySelectorAll('[data-kw]').forEach((b) => b.onclick = () => { Object.assign(st, { isQ: b.dataset.kw, isOpen: null, isAll: false }); render(); });
+  main.querySelectorAll('[data-goto]').forEach((b) => b.onclick = () => {
+    Object.assign(st, { isQ: '', isCat: '전체', isType: '', isSt: '', isAll: true, isOpen: b.dataset.goto });
+    viewIssues(main).then(() => main.querySelector(`.iss-row[data-iid="${b.dataset.goto}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  });
+  main.querySelector('#isCsv').onclick = () => issueCsv(list.map((x) => x.it));
+  const add = main.querySelector('#isAdd'); if (add) add.onclick = () => issueDialog({}, main);
+  main.querySelectorAll('[data-iedit]').forEach((b) => b.onclick = () => issueDialog(all.find((x) => x.id === b.dataset.iedit), main));
+  main.querySelectorAll('[data-setst]').forEach((b) => b.onclick = async () => {
+    const id = b.closest('.iss-row').dataset.iid, status = b.dataset.setst;
+    const { error } = await sb.from('tech_issues').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) return fail(error);
+    const it = all.find((x) => x.id === id); if (it) it.status = status;
+    toast(`상태를 '${status}'(으)로 바꿨습니다.`); const y = window.scrollY; viewIssues(main).then(() => window.scrollTo(0, y));
+  });
+  main.querySelectorAll('[data-idel]').forEach((b) => b.onclick = async () => {
+    const id = b.dataset.idel; if (!confirm(`${id} 이슈를 삭제할까요? 되돌릴 수 없습니다.`)) return;
+    const { error } = await sb.from('tech_issues').delete().eq('id', id);
+    if (error) return fail(error);
+    issueCache = all.filter((x) => x.id !== id); st.isOpen = null; toast('삭제했습니다.'); viewIssues(main);
+  });
   const imp = main.querySelector('#isImp');
   if (imp) imp.onchange = async () => {
     const f = imp.files[0]; if (!f) return;
@@ -2304,7 +2384,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=8aabcf7'), import('./docfill.js?v=8aabcf7'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=6427af7'), import('./docfill.js?v=6427af7'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2455,7 +2535,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=8aabcf7')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=6427af7')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3095,7 +3175,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=8aabcf7');
+  const V = await import('./viewer.js?v=6427af7');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3237,7 +3317,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=8aabcf7');
+    const V = await import('./viewer.js?v=6427af7');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
