@@ -1183,3 +1183,39 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
   .nv-tli { grid-template-columns: 74px 1fr; gap: 12px; } .nv-tli::before { left: 66px; } .nv-tlv { padding-right: 14px; } .nv-tlv b { font-size: 15px; }
   .nv-banner span { display: none; }
 }
+
+/* 홈: 새 소식 피드 · 꼭 보세요 */
+.h-feed .h-box-head h3, .h-must .h-box-head h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.h-unseen { font-size: 12px; font-weight: 800; color: #fff; background: #e5484d; padding: 3px 9px; border-radius: 999px; }
+.h-allseen { font-size: 12px; font-weight: 600; color: #1d7a3e; background: #e6f6ec; padding: 3px 9px; border-radius: 999px; }
+.h-feed-list { background: #fff; border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.h-fi { width: 100%; display: grid; grid-template-columns: 108px 1fr auto 28px; align-items: center; gap: 12px; padding: 13px 16px; border: 0; border-top: 1px solid #eef1f6; background: #fff; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.h-fi:first-child { border-top: 0; }
+.h-fi:hover { background: #f7f9fc; }
+.h-fi-tag { display: inline-flex; align-items: center; gap: 5px; justify-self: start; font-size: 12px; font-weight: 800; padding: 4px 9px; border-radius: 7px; white-space: nowrap; background: #e8f0ff; color: #2456c7; }
+.h-fi.page .h-fi-tag { background: #f1ebff; color: #6b3fd4; }
+.h-fi.naver .h-fi-tag { background: #e6f9ee; color: #029a46; }
+.h-fi-tag i { font-style: normal; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; background: #03c75a; color: #fff; font-size: 10px; font-weight: 900; }
+.h-fi-t { font-size: 15px; font-weight: 700; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-fi-m { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.h-fi-go { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; color: #9aa4b5; font-size: 18px; }
+.h-fi-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
+.h-fi.seen .h-fi-t { font-weight: 500; color: #4a5568; }
+.h-fi.seen .h-fi-tag { opacity: .7; }
+.h-must-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.h-mc { display: flex; flex-direction: column; gap: 7px; text-align: left; background: #fff; border: 1px solid #f1dc8f; border-top: 4px solid #f5b300; border-radius: 14px; padding: 15px 16px; cursor: pointer; font: inherit; color: inherit; box-shadow: var(--shadow); transition: transform .12s, box-shadow .12s; min-height: 150px; }
+.h-mc:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(16,24,40,.10); }
+.h-mc-top { display: flex; align-items: center; gap: 8px; }
+.h-mc-ic { font-size: 22px; line-height: 1; }
+.h-mc-cat { font-size: 12px; color: var(--muted); font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-mc-t { font-size: 16px; font-weight: 800; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.h-mc-s { font-size: 13px; color: #5b6577; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.h-mc-go { margin-top: auto; font-size: 13px; font-weight: 700; color: #b07d00; }
+@media (max-width: 900px) and (min-width: 761px) { .h-must-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) {
+  .h-fi { grid-template-columns: 1fr auto; grid-template-areas: "tag go" "t t" "m m"; gap: 4px 8px; padding: 12px 14px; }
+  .h-fi-tag { grid-area: tag; } .h-fi-go { grid-area: go; } .h-fi-t { grid-area: t; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .h-fi-m { grid-area: m; }
+  .h-must-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
+  .h-mc { scroll-snap-align: start; min-height: 140px; }
+}

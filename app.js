@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=1c12d3d';
+import { renderWorkbook, renderPdfThumb } from './viewer.js?v=99e31d9';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -272,6 +272,10 @@ async function render() {
   const seenKey = `portal_notice_seen_${me.id}`;
   const { count: newNotice } = await sb.from('notices').select('id', { count: 'exact', head: true })
     .gt('created_at', safeLS.get(seenKey) || '1970-01-01');
+  // 새 자료 수 (마지막으로 자료실을 본 이후)
+  const libSeenKey = `portal_lib_seen_${me.id}`;
+  const { count: newLib } = await sb.from('lib_pages').select('id', { count: 'exact', head: true })
+    .gt('created_at', safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString());
   let obPending = 0;
   if (isAdmin()) { const { count } = await sb.from('onboard_apps').select('id', { count: 'exact', head: true }).eq('status', 'submitted'); obPending = count || 0; }
   // 전자계약: 본사 = 본사 날인 대기 수 / 대표자 = 날인할 계약 수
@@ -358,9 +362,10 @@ async function render() {
   // 로그인 후 처음 한 번: 새 알림 요약 팝업
   if (!isProspect()) showLoginBrief(isAdmin()
     ? [['inbox', '답변이 필요한 문의', qCnt], ['contracts', '본사 날인이 필요한 전자계약', ctCnt], ['users', '가입 승인 대기', pendingCnt], ['onboarding', '검토할 개설 신청', obPending]]
-    : [['board', '답변이 도착한 문의', qCnt], ['notices', '새 공지사항', newNotice || 0], ['contracts', '날인할 전자계약', ctReady ? ctCnt : 0], ['myagency', '직원 가입 승인 대기', memberPending]].filter(([k]) => menuOn(k)),
-  goTab, { seenNotice: safeLS.get(seenKey) || '1970-01-01' });
+    : [['board', '답변이 도착한 문의', qCnt], ['notices', '새 공지사항', newNotice || 0], ['library', '새로 올라온 자료', newLib || 0], ['contracts', '날인할 전자계약', ctReady ? ctCnt : 0], ['myagency', '직원 가입 승인 대기', memberPending]].filter(([k]) => menuOn(k)),
+  goTab, { seenNotice: safeLS.get(seenKey) || '1970-01-01', seenLib: safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString() });
   if (st.tab === 'notices') safeLS.set(seenKey, new Date().toISOString());
+  if (st.tab === 'library') safeLS.set(libSeenKey, new Date().toISOString());
   const main = app.querySelector('#main');
   main.innerHTML = '<div class="empty">불러오는 중…</div>';
   try {
@@ -1109,6 +1114,10 @@ async function briefDetails(k, ctx) {
     const { data } = await sb.from('notices').select('id,title,created_at').gt('created_at', ctx.seenNotice).order('created_at', { ascending: false }).limit(20);
     return (data || []).map((n) => ({ t: n.title, sub: fmt(n.created_at), nav: { tab: 'notices', noticeId: n.id } }));
   }
+  if (k === 'library') {
+    const { data } = await sb.from('lib_pages').select('id,title,created_at').gt('created_at', ctx.seenLib).order('created_at', { ascending: false }).limit(20);
+    return (data || []).map((p) => ({ t: p.title, sub: `새 자료 · ${fmt(p.created_at)}`, nav: { tab: 'library', libPage: p.id } }));
+  }
   if (k === 'myagency') {
     const { data } = await sb.rpc('my_members');
     return (data || []).filter((m) => m.status === 'pending').map((m) => ({ t: m.contact_name || m.email || '직원', sub: `직원 가입 신청${m.created_at ? ' · ' + fmt(m.created_at) : ''}`, nav: { tab: 'myagency' } }));
@@ -1328,6 +1337,7 @@ async function viewNotice(main) {
   const [{ data: n, error }, { data: files }] = await Promise.all([
     sb.from('notices').select('*').eq('id', st.noticeId).maybeSingle(),
     sb.from('common_files').select('*').eq('notice_id', st.noticeId).order('id'),
+    Promise.resolve(markSeen(['n:' + st.noticeId])),
   ]);
   if (error) throw error;
   if (!n) { st.noticeId = null; main.innerHTML = '<div class="empty">공지를 찾을 수 없습니다.</div>'; return; }
@@ -1571,6 +1581,7 @@ async function libPageView(el, lib) {
   ]);
   if (error) throw error;
   if (!p) { st.libPage = null; return libHomeView(el, lib); }
+  markSeen([`p:${p.id}:${String(p.updated_at).slice(0, 10)}`]);
   el.innerHTML = `${crumbs(lib, p.category_id, esc(p.title))}
     <article class="card lib-page">
       <div class="page-head"><div></div>
@@ -2070,6 +2081,13 @@ function bindRank(root) {
     }, '저장', true));
 }
 
+// 홈 '새 소식'에서 본 항목 기억 (이 브라우저 기준)
+const seenKeyOf = () => `portal_seen_${me?.id || ''}`;
+function seenSet() { try { return new Set(JSON.parse(safeLS.get(seenKeyOf()) || '[]')); } catch { return new Set(); } }
+function markSeen(keys) {
+  const s = seenSet(); keys.forEach((k) => s.add(k));
+  safeLS.set(seenKeyOf(), JSON.stringify([...s].slice(-400)));
+}
 async function viewHome(main, { pendingCnt }) {
   const admin = isAdmin();
   // 네이버 커넥트 설치 순위 — 민감 자료라 지금은 총관리자만 (표가 없으면 카드 없음)
@@ -2081,7 +2099,7 @@ async function viewHome(main, { pendingCnt }) {
   const [pins, recent, pages, cats, mine] = await Promise.all([
     sb.from('notices').select('id,title,body,created_at,pinned,pin_until').eq('pinned', true).order('created_at', { ascending: false }).limit(10),
     sb.from('notices').select('id,title,pinned,pin_until,created_at').order('created_at', { ascending: false }).limit(6),
-    sb.from('lib_pages').select('id,title,icon,category_id,created_at,updated_at').order('updated_at', { ascending: false }).limit(8),
+    sb.from('lib_pages').select('id,title,icon,category_id,created_at,updated_at,summary,body,featured').order('updated_at', { ascending: false }).limit(12),
     sb.from('lib_categories').select('id,name,icon,parent_id,sort').order('sort').order('id'),
     admin
       ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
@@ -2092,12 +2110,39 @@ async function viewHome(main, { pendingCnt }) {
   let ownerPending = 0;
   if (isOwner()) { const { data: mm } = await sb.rpc('my_members'); ownerPending = (mm || []).filter((m) => m.status === 'pending').length; }
   const { data: topFaq } = await sb.from('faqs').select('id,question,category').order('featured', { ascending: false }).order('views', { ascending: false }).limit(5);
-  const { data: feat } = await sb.from('lib_pages').select('id,title,icon,category_id,updated_at').eq('featured', true).order('sort').order('updated_at', { ascending: false }).limit(6);
+  const { data: feat } = await sb.from('lib_pages').select('id,title,icon,category_id,updated_at,created_at,summary,body').eq('featured', true).order('sort').order('updated_at', { ascending: false }).limit(6);
+  const { data: nvNews } = menuOn('library') ? await sb.from('naver_features').select('id,kind,title,body,version,released,created_at,auto').in('kind', ['update', 'notice']).order('released', { ascending: false, nullsFirst: false }).limit(6) : { data: [] };
   const catName = (id) => { const c = cats.data.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : ''; };
   const tops = cats.data.filter((c) => !c.parent_id);
   const P = await loadPolicy();
   const now = new Date(); const wd = '일월화수목금토'[now.getDay()];
   const who = admin ? `${esc(me.contact_name || '본사')}님` : `${esc(agencyName(me.agency_code))} ${esc(me.contact_name || '')}님`;
+
+
+  // ── 새 소식 피드 (최근 공지 · 새/수정 자료 · 네이버 커넥트 업데이트) — 안 본 것 강조
+  const seen = seenSet();
+  const DAY = 864e5, within = (d, n) => d && Date.now() - new Date(d).getTime() < n * DAY;
+  const featIds = new Set((feat || []).map((p) => p.id));
+  const feed = [
+    ...(menuOn('notices') ? recent.data.filter((n) => within(n.created_at, 21)).map((n) => ({ k: 'n:' + n.id, type: 'notice', label: pinActive(n) ? '중요 공지' : '공지', title: n.title, sub: '', when: n.created_at, attr: `data-notice="${n.id}"` })) : []),
+    ...(menuOn('library') ? pages.data.filter((p) => within(p.updated_at, 21)).map((p) => ({ k: 'p:' + p.id + ':' + p.updated_at.slice(0, 10), type: 'page', label: within(p.created_at, 21) ? '새 자료' : '자료 수정', title: p.title, sub: catName(p.category_id), when: p.updated_at, attr: `data-page="${p.id}"` })) : []),
+    ...(nvNews || []).filter((r) => within(r.released || r.created_at, 30)).map((r) => ({ k: 'v:' + r.id, type: 'naver', label: r.kind === 'update' ? `커넥트 v${r.version}` : '네이버 공지', title: r.kind === 'update' ? `Npay connect ${r.version} 업데이트 — ${plain(r.body, 40)}` : r.title, sub: '네이버 커넥트', when: r.released || r.created_at, attr: 'data-naver="1"' })),
+  ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
+  const unseen = feed.filter((f) => !seen.has(f.k));
+  const feedShow = [...unseen, ...feed.filter((f) => seen.has(f.k))].slice(0, 6);
+  const feedHtml = !feed.length ? '' : `<section class="h-sec h-feed"><div class="h-box-head"><h3>🔔 새 소식 ${unseen.length ? `<span class="h-unseen">안 본 소식 ${unseen.length}</span>` : '<span class="h-allseen">모두 확인했어요</span>'}</h3>
+      ${unseen.length ? '<button class="link" data-seenall>모두 읽음으로</button>' : ''}</div>
+    <div class="h-feed-list">${feedShow.map((f) => `<button type="button" class="h-fi ${f.type} ${seen.has(f.k) ? 'seen' : ''}" ${f.attr} data-seen="${esc(f.k)}">
+        <span class="h-fi-tag">${f.type === 'naver' ? '<i>N</i>' : ''}${esc(f.label)}</span>
+        <span class="h-fi-t">${esc(f.title)}</span>
+        <span class="h-fi-m">${f.sub ? esc(f.sub) + ' · ' : ''}${ago(f.when)}</span>
+        <span class="h-fi-go">${seen.has(f.k) ? '' : '<span class="h-fi-dot"></span>'}›</span></button>`).join('')}</div></section>`;
+  const featHtml = !(feat?.length && menuOn('library')) ? '' : `<section class="h-sec h-must"><div class="h-box-head"><h3>⭐ 꼭 보세요 <small class="muted">본사가 고른 필수 자료</small></h3><button class="link" data-go="library">자료실 전체 ›</button></div>
+    <div class="h-must-grid">${feat.map((p) => `<button type="button" class="h-mc" data-page="${p.id}" data-seen="p:${p.id}:${String(p.updated_at).slice(0, 10)}">
+        <span class="h-mc-top"><span class="h-mc-ic">${esc(p.icon || '📄')}</span><span class="h-mc-cat">${esc(catName(p.category_id))}</span>${daysAgo(p.updated_at) < 7 ? '<span class="new">NEW</span>' : ''}</span>
+        <span class="h-mc-t">${esc(p.title)}</span>
+        <span class="h-mc-s">${esc(p.summary || plain(p.body, 70)) || '&nbsp;'}</span>
+        <span class="h-mc-go">자세히 보기 →</span></button>`).join('')}</div></section>`;
 
   let side = '';
   if (admin) {
@@ -2123,6 +2168,9 @@ async function viewHome(main, { pendingCnt }) {
       ${isSuper() ? '<div class="h-hero-btns"><button class="btn primary" data-new="notice">＋ 공지 작성</button><button class="btn" data-new="page">＋ 자료 등록</button></div>' : ''}
     </section>
 
+    ${feedHtml}
+    ${featHtml}
+
     ${P || rkOn ? `<div class="h-polrow${rkOn ? ' two' : ''}">
     ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>📣 ${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
       <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>✏️ 편집</button>' : ''}<button class="link" data-polopen>💰 수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
@@ -2142,20 +2190,8 @@ async function viewHome(main, { pendingCnt }) {
       ${admin ? `<div>${side}</div>` : side}
     </div>
 
-    ${feat?.length && menuOn('library') ? `<section class="h-sec"><div class="h-box-head"><h3>⭐ 꼭 보세요</h3><button class="link" data-go="library">자료실 ›</button></div>
-      <div class="pcards">${feat.map((p) => `<div class="pcard feat" data-page="${p.id}">
-        <div class="pc-t">${esc(p.title)}</div><div class="pc-m">${esc(catName(p.category_id))}</div></div>`).join('')}</div></section>` : ''}
-
     ${topFaq?.length && menuOn('faq') ? `<section class="h-sec"><div class="h-box-head"><h3>❓ 자주 묻는 질문</h3><button class="link" data-go="faq">FAQ 전체 ›</button></div>
       <div class="card h-faq">${topFaq.map((f) => `<button class="h-faq-q" data-faq="${f.id}"><span class="qmark sm">Q</span><span>${esc(f.question)}</span><span class="h-faq-c">${esc(f.category)}</span></button>`).join('')}</div></section>` : ''}
-
-    ${!menuOn('library') ? '' : `<section class="h-sec"><div class="h-box-head"><h3>🆕 새로 올라온 자료</h3><button class="link" data-go="library">자료실 ›</button></div>
-      ${pages.data.length ? `<div class="pcards">${pages.data.map((p) => {
-        const fresh = daysAgo(p.created_at) < 7, upd = !fresh && daysAgo(p.updated_at) < 7;
-        return `<div class="pcard" data-page="${p.id}">
-          <div class="pc-t">${esc(p.title)}${fresh ? ' <span class="new">NEW</span>' : upd ? ' <span class="new upd">UP</span>' : ''}</div>
-          <div class="pc-m">${esc(catName(p.category_id))} · ${ago(p.updated_at)}</div></div>`; }).join('')}</div>`
-        : '<div class="card h-empty">아직 등록된 자료가 없습니다.</div>'}</section>`}
 
     ${!menuOn('library') ? '' : `<section class="h-sec"><div class="h-box-head"><h3>📚 자료실 바로가기</h3></div>
       <div class="h-cats">${tops.map((c, i) => `<button class="h-cat" data-cat="${c.id}">${numBadge(i + 1)}${esc(c.name)}</button>`).join('')}</div></section>`}`;
@@ -2170,6 +2206,9 @@ async function viewHome(main, { pendingCnt }) {
   main.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => go({ tab: 'library', libCat: Number(b.dataset.cat) }));
   main.querySelectorAll('[data-post]').forEach((b) => b.onclick = () => go({ tab: 'board', postId: Number(b.dataset.post) }));
   const ask = main.querySelector('[data-ask]'); if (ask) ask.onclick = () => go({ tab: 'board', compose: true });
+  main.querySelectorAll('[data-seen]').forEach((b) => b.addEventListener('click', () => markSeen([b.dataset.seen]), true));
+  main.querySelectorAll('[data-naver]').forEach((b) => b.onclick = () => go({ tab: 'library', libCat: 'naver', nvTab: 'update', nvQ: '' }));
+  const sa = main.querySelector('[data-seenall]'); if (sa) sa.onclick = () => { markSeen(feed.map((f) => f.k)); viewHome(main, { pendingCnt }); };
   if (P) {
     bindPolicy(main.querySelector('.h-policy'), P);
     main.querySelector('[data-polopen]').onclick = () => showPolicy(P);
@@ -2514,7 +2553,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=1c12d3d'), import('./docfill.js?v=1c12d3d'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=99e31d9'), import('./docfill.js?v=99e31d9'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2665,7 +2704,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=1c12d3d')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=99e31d9')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3305,7 +3344,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=1c12d3d');
+  const V = await import('./viewer.js?v=99e31d9');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3447,7 +3486,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=1c12d3d');
+    const V = await import('./viewer.js?v=99e31d9');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
