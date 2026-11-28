@@ -1007,6 +1007,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .iss-sim button { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13.5px; color: var(--ink); cursor: pointer; }
 .iss-sim button:hover { border-color: #9fb3e0; }
 .iss-sim .iss-st { margin-left: auto; flex: none; }
+.iss-sim .iss-cat { white-space: nowrap; flex: none; }
 .iss-admin { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .iss-admin .lbl { margin-right: 2px; }
 .iss-admin button:not(.link) { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; cursor: pointer; color: #3a4556; }
@@ -1083,7 +1084,18 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .iss-more { display: block; margin: 14px auto; }
 .iss mark { background: #fff1a8; color: inherit; padding: 0 1px; border-radius: 3px; }
 @media (max-width: 760px) {
+  .iss-head { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 10px; }
   .iss-head h2 { font-size: 20px; }
+  .iss-head p { font-size: 12px; }
+  .iss-acts { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .iss-acts .btn { flex: none; white-space: nowrap; }
+  .iss-pop { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .iss-pop span, .iss-pop button { flex: none; white-space: nowrap; }
+  .iss-search .ico { display: none; }
+  .iss-stats { grid-template-columns: repeat(4, 1fr) !important; gap: 6px !important; }
+  .iss-stat { padding: 8px 8px !important; border-radius: 11px; } .iss-stat b { font-size: 18px !important; } .iss-stat span { font-size: 11px; line-height: 1.25; }
+  .iss-sim button { flex-wrap: wrap; }
+  .iss-admin { margin-left: 0; width: 100%; }
   .iss-search { padding-left: 10px; } .iss-search input { font-size: 15px; } .iss-search .btn { padding: 8px 14px; }
   .iss-stats { grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0 14px; }
   .iss-stat { padding: 10px 12px; } .iss-stat b { font-size: 20px; }
