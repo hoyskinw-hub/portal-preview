@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=ef18320';
+import { renderWorkbook, renderPdfThumb } from './viewer.js?v=5335d64';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -417,7 +417,9 @@ const bigrams = (t) => { const s = isNorm(t), out = new Set(); for (let i = 0; i
 function issueTerms(q) {
   return cleanQ(q).split(/\s+/).filter(Boolean).map((w) => {
     const n = isNorm(w);
-    const grp = ISSUE_SYN.find((g) => g.some((x) => n.includes(x) || (x.length > 1 && x.includes(n) && n.length > 1)));
+    // 가장 길게 겹치는 동의어 묶음 선택 (예: '이중결제'는 '결제'보다 '이중결제' 묶음)
+    const hitLen = (g) => Math.max(0, ...g.filter((x) => n.includes(x) || (x.length > 1 && n.length > 1 && x.includes(n))).map((x) => Math.min(x.length, n.length)));
+    const grp = ISSUE_SYN.map((g) => [g, hitLen(g)]).filter(([, l]) => l > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
     return { w: n, syn: grp ? grp.filter((x) => x !== n) : [] };
   });
 }
@@ -499,7 +501,7 @@ async function viewIssues(main) {
   const all = issueCache;
   const q = st.isQ, terms = q ? issueTerms(q) : [];
   let scored = all.map((it) => ({ it, sc: terms.length ? issueScore(it, terms) : 1 })).filter((x) => x.sc > 0);
-  if (terms.length && scored.length) { const top = Math.max(...scored.map((x) => x.sc)); scored = scored.filter((x) => x.sc >= top * 0.35); } // 관련도 낮은 건 제외
+  if (terms.length && scored.length) { const top = Math.max(...scored.map((x) => x.sc)); scored = scored.filter((x) => x.sc >= top * 0.45); } // 관련도 낮은 건 제외
   const perFrom = st.isPer ? new Date(Date.now() - ({ '6m': 182, '1y': 365 }[st.isPer] || 0) * 864e5).toISOString().slice(0, 10) : '';
   const perOk = (it) => !st.isPer || (st.isPer === 'old' ? it.last_seen < '2025-01-01' : it.last_seen >= perFrom);
   const pass = (it, skip = '') => perOk(it) && (skip === 'cat' || st.isCat === '전체' || it.cat === st.isCat) && (skip === 'type' || !st.isType || it.type === st.isType) && (skip === 'st' || !st.isSt || it.status === st.isSt);
@@ -2392,7 +2394,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=ef18320'), import('./docfill.js?v=ef18320'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=5335d64'), import('./docfill.js?v=5335d64'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2543,7 +2545,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=ef18320')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5335d64')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3183,7 +3185,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=ef18320');
+  const V = await import('./viewer.js?v=5335d64');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3325,7 +3327,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=ef18320');
+    const V = await import('./viewer.js?v=5335d64');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
