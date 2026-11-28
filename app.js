@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=5335d64';
+import { renderWorkbook, renderPdfThumb } from './viewer.js?v=810e619';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -29,7 +29,7 @@ let menuOff = new Set();  // 대리점: 본사가 꺼 둔 메뉴 (agency_menus)
 const MENU_DEFS = [['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의'], ['contracts', '전자계약', '대표자만'], ['myagency', '우리 대리점', '대표자만']];
 const menuOn = (k) => isAdmin() || !menuOff.has(k);
 const ST0 = { tab: 'home', agency: null, filter: 'all', postId: null, compose: false,
-             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null };
+             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null, nvTab: 'feature', nvQ: '', nvCat: '전체', nvOpen: null };
 const st = { ...ST0 };
 // 로그인/로그아웃 때 보던 화면을 모두 지우고 첫 화면(공지사항)부터
 function resetAll() { Object.assign(st, ST0); booted = false; me = null; libOpen.clear(); window.scrollTo(0, 0); }
@@ -1425,7 +1425,7 @@ async function viewLibrary(main) {
   const lib = await loadLib();
   if (st.libEdit) return viewLibEdit(main, lib);
   // 현재 위치의 상위 분류 펼치기
-  const cur = st.libPage ? lib.pages.find((p) => p.id === st.libPage)?.category_id : st.libCat;
+  const cur = st.libPage ? lib.pages.find((p) => p.id === st.libPage)?.category_id : (st.libCat === 'naver' ? null : st.libCat);
   catPath(lib.cats, cur).forEach((c) => libOpen.add(c.id));
 
   main.innerHTML = `<div class="lib">
@@ -1433,6 +1433,7 @@ async function viewLibrary(main) {
       <button type="button" class="lib-toggle" id="ltog">📂 분류 보기</button>
       <form class="lib-search" id="ls"><input type="search" name="q" placeholder="자료실 검색" value="${esc(st.libQ)}"></form>
       <div class="lib-home ${!st.libCat && !st.libPage && !st.libQ ? 'on' : ''}" id="lhome">자료실 홈</div>
+      <div class="lib-home nv ${st.libCat === 'naver' ? 'on' : ''}" id="lnaver"><span class="nv-dot">N</span>네이버 커넥트 기능·업데이트</div>
       <nav class="lib-tree">${treeHtml(lib, null, 0)}</nav>
       ${isSuper() ? '<button class="btn small block-sm" id="addCat">+ 분류 추가</button>' : ''}
     </aside>
@@ -1442,6 +1443,7 @@ async function viewLibrary(main) {
 
   main.querySelector('#ls').onsubmit = (e) => { e.preventDefault(); st.libQ = cleanQ(e.target.q.value); st.libPage = null; st.libCat = null; render(); };
   main.querySelector('#lhome').onclick = () => { Object.assign(st, { libCat: null, libPage: null, libQ: '' }); render(); };
+  main.querySelector('#lnaver').onclick = () => { Object.assign(st, { libCat: 'naver', libPage: null, libQ: '' }); render(); };
   main.querySelectorAll('[data-tcat]').forEach((el) => el.onclick = (e) => {
     const id = Number(el.dataset.tcat);
     if (e.target.closest('.tw')) { libOpen.has(id) ? libOpen.delete(id) : libOpen.add(id); return render(); }
@@ -1450,6 +1452,7 @@ async function viewLibrary(main) {
   main.querySelectorAll('[data-tpage]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.tpage), libQ: '' }); render(); });
   const ac = main.querySelector('#addCat'); if (ac) ac.onclick = () => catDialog(null, null);
 
+  if (st.libCat === 'naver') return naverView(lmain);
   if (st.libQ) return libSearchView(lmain, lib);
   if (st.libPage) return libPageView(lmain, lib);
   if (st.libCat) return libCatView(lmain, lib);
@@ -1486,12 +1489,14 @@ function libHomeView(el, lib) {
   const recent = [...lib.pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
   const feat = lib.pages.filter((p) => p.featured);
   el.innerHTML = `<div class="lib-head"><h2>📚 자료실</h2><p class="muted">분류를 선택하거나 검색해서 자료를 찾으세요.</p></div>
+    <div class="nv-banner" id="nvGo"><span class="nv-logo">N</span><div><b>네이버 커넥트 기능·업데이트</b><span>커넥트에 어떤 기능이 있는지 검색하고, 버전별 업데이트를 확인하세요 · 네이버 안내가 바뀌면 자동 반영</span></div><em>바로 가기 ›</em></div>
     ${feat.length ? `<h3 class="section-title">⭐ 추천 자료</h3>${pageCards(feat, lib.cats)}<div style="height:18px"></div>` : ''}
     <div class="ccards">${tops.map((c, i) => `<div class="ccard" data-goto-cat="${c.id}"><div class="cc-i">${numBadge(i + 1, true)}</div>
       <div class="cc-t">${esc(c.name)}</div><div class="cc-m">자료 ${catPageCount(lib.cats, lib.pages, c.id)}개</div></div>`).join('')
       || '<div class="empty">아직 분류가 없습니다.</div>'}</div>
     ${recent.length ? `<h3 class="section-title">최근 업데이트</h3>${pageCards(recent, lib.cats)}` : ''}`;
   el.querySelectorAll('[data-goto-cat]').forEach((c) => c.onclick = () => { st.libCat = Number(c.dataset.gotoCat); render(); });
+  el.querySelector('#nvGo').onclick = () => { st.libCat = 'naver'; render(); };
   bindPageCards(el);
 }
 
@@ -1585,6 +1590,118 @@ async function libPageView(el, lib) {
       st.libPage = null; st.libCat = p.category_id; toast('삭제했습니다.'); render();
     };
   }
+}
+
+// =====================================================================
+//  자료실 > 네이버 커넥트 기능·업데이트 (파일이 아닌 검색형 게시판)
+//  · 기능 찾기 / 업데이트 내역 / 공지·정책 · 네이버 노션 가이드 변경 시 자동 추가(v14·v15)
+// =====================================================================
+const NV_CATS = ['결제', '플레이스·리뷰', 'POS 연동', '설정·관리'];
+const NV_TABS = [['feature', '기능 찾기'], ['update', '업데이트 내역'], ['notice', '공지·정책']];
+const NV_SYN = [['쿠폰', '할인', '멤버십', '증정'], ['리뷰', '후기', '키워드'], ['키오스크', '무인', '셀프'], ['외국인', '위챗', '알리', '해외', '중국'],
+  ['지역화폐', '상품권', '서울페이', '대구로페이', '지역'], ['포스', 'pos', '연동', '이지포스', '오케이포스', '페이앤포스'], ['nfc', '삼성페이', '애플페이', '터치'],
+  ['얼굴', '페이스사인'], ['업데이트', '버전', '재시작'], ['인터넷', '와이파이', '네트워크', '랜'], ['멈춤', '먹통', '재부팅', '안켜'], ['비밀번호', '1784', '설정']];
+let nvCache = null;
+const nvStatusCls = (s) => /준비/.test(s) ? 'todo' : /종료|불가/.test(s) ? 'no' : /사용|배포/.test(s) ? 'ok' : '';
+const nvNew = (r) => r.created_at && daysAgo(r.created_at) < 14;
+function nvScore(r, terms) {
+  const T = isNorm(r.title), K = isNorm(`${r.tags} ${r.cat} ${r.version}`), B = isNorm(r.body);
+  let tot = 0, hit = 0;
+  for (const t of terms) {
+    let sc = T.includes(t.w) ? 10 : K.includes(t.w) ? 8 : B.includes(t.w) ? 5 : t.syn.some((x) => (T + K).includes(x)) ? 3 : 0;
+    if (!sc && t.w.length >= 3) { const bg = bigrams(t.w), have = bigrams(T + K + B); let m = 0; bg.forEach((b) => { if (have.has(b)) m++; }); if (m / bg.size >= 0.67) sc = 2; }
+    if (sc) hit++; tot += sc;
+  }
+  return hit ? tot * (hit / terms.length) : 0;
+}
+async function naverView(el) {
+  if (!nvCache) {
+    const { data, error } = await sb.from('naver_features').select('*').order('released', { ascending: false, nullsFirst: false }).order('id');
+    if (error) { el.innerHTML = '<div class="card empty">이 기능을 쓰려면 데이터베이스 변경(v15)이 필요합니다.</div>'; return; }
+    nvCache = data;
+  }
+  const all = nvCache, tab = st.nvTab || 'feature', q = st.nvQ || '';
+  const terms = q ? cleanQ(q).split(/\s+/).filter(Boolean).map((w) => { const n = isNorm(w); const g = NV_SYN.find((g) => g.some((x) => n.includes(x) || (n.length > 1 && x.includes(n)))); return { w: n, syn: g ? g.filter((x) => x !== n) : [] }; }) : [];
+  const words = terms.flatMap((t) => [t.w, ...t.syn]).filter((w) => w.length > 1);
+  const mark = (t) => { const e = esc(t); if (!words.length) return e; const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'); return e.replace(re, '<mark>$1</mark>'); };
+  const latest = all.filter((r) => r.kind === 'update').sort((a, b) => String(b.released).localeCompare(String(a.released)))[0];
+  const ver = (r) => r.version ? `<span class="nv-ver">v${esc(r.version)}${r.kind === 'feature' ? '~' : ''}</span>` : '';
+  const stat = (r) => r.status ? `<span class="nv-st ${nvStatusCls(r.status)}">${esc(r.status)}</span>` : '';
+  const link = (r) => r.url ? `<a class="nv-link" href="${esc(r.url)}" target="_blank" rel="noopener">네이버 안내 ↗</a>` : '';
+  const adm = (r) => isSuper() ? `<span class="nv-adm"><button type="button" class="link" data-nvedit="${r.id}">편집</button><button type="button" class="link danger" data-nvdel="${r.id}">삭제</button></span>` : '';
+  const card = (r) => `<article class="nv-card ${st.nvOpen === r.id ? 'open' : ''}" data-nv="${r.id}">
+      <div class="nv-ch"><span class="nv-cat">${esc(r.kind === 'feature' ? r.cat : r.kind === 'update' ? '업데이트' : '공지·정책')}</span>${ver(r)}${stat(r)}${nvNew(r) ? '<span class="nv-new">NEW</span>' : ''}</div>
+      <h4>${mark(r.title)}</h4>
+      <div class="nv-body md">${md(r.body)}</div>
+      <div class="nv-cf">${r.released ? `<span>${esc(String(r.released).replace(/-/g, '.'))}</span>` : ''}${link(r)}${adm(r)}</div>
+    </article>`;
+  let content;
+  if (q) {
+    const res = all.map((r) => ({ r, s: nvScore(r, terms) })).filter((x) => x.s > 0);
+    const top = Math.max(0, ...res.map((x) => x.s));
+    const list = res.filter((x) => x.s >= top * 0.45).sort((a, b) => b.s - a.s).map((x) => x.r);
+    content = `<p class="nv-count">"<b>${esc(q)}</b>" 검색 결과 <b>${list.length}</b>건 <button type="button" class="link" id="nvClr">지우기</button></p>
+      ${list.length ? `<div class="nv-grid">${list.map(card).join('')}</div>` : `<div class="nv-empty"><b>커넥트 안내에서 찾지 못했어요.</b><br>아직 없는 기능이거나 다른 이름일 수 있어요. 다른 말로 검색하거나 본사 담당자에게 문의해 주세요.</div>`}`;
+  } else if (tab === 'feature') {
+    const cat = st.nvCat || '전체';
+    const fs = all.filter((r) => r.kind === 'feature' && (cat === '전체' || r.cat === cat));
+    content = `<div class="nv-chips">${['전체', ...NV_CATS].map((c) => `<button type="button" class="${cat === c ? 'on' : ''}" data-nvc="${c}">${c} <em>${all.filter((r) => r.kind === 'feature' && (c === '전체' || r.cat === c)).length}</em></button>`).join('')}</div>
+      ${(cat === '전체' ? NV_CATS : [cat]).map((c) => { const g = fs.filter((r) => r.cat === c); return g.length ? `<h3 class="nv-h">${esc(c)}</h3><div class="nv-grid">${g.map(card).join('')}</div>` : ''; }).join('')}`;
+  } else if (tab === 'update') {
+    const us = all.filter((r) => r.kind === 'update').sort((a, b) => String(b.released).localeCompare(String(a.released)));
+    content = `<div class="nv-tl">${us.map((r, i) => `<div class="nv-tli ${i === 0 ? 'latest' : ''}">
+        <div class="nv-tlv"><b>v${esc(r.version)}</b><span>${esc(String(r.released || '').replace(/-/g, '.'))}</span>${i === 0 ? '<em>최신</em>' : ''}</div>
+        <div class="nv-tlb md">${md(r.body)}<div class="nv-cf">${link(r)}${adm(r)}</div></div></div>`).join('')}</div>`;
+  } else {
+    const ns = all.filter((r) => r.kind === 'notice');
+    content = ns.length ? `<div class="nv-grid">${ns.map(card).join('')}</div>` : '<div class="nv-empty">공지가 없습니다.</div>';
+  }
+  el.innerHTML = `<div class="crumbs"><a href="#" data-crumb="">자료실</a> › <span>네이버 커넥트 기능·업데이트</span></div>
+    <section class="nv-hero">
+      <div class="nv-hl"><span class="nv-logo big">N</span><div><h2>네이버 커넥트 기능·업데이트</h2>
+        <p>Npay connect에 어떤 기능이 있는지 찾아보세요. 네이버 대리점 가이드가 바뀌면 자동으로 반영됩니다.${latest ? ` · 최신 <b>v${esc(latest.version)}</b> (${esc(String(latest.released || '').replace(/-/g, '.'))})` : ''}</p></div></div>
+      <form class="nv-search" id="nvf"><input type="search" name="q" value="${esc(q)}" placeholder="이 기능 있나요? 예: 지역화폐, 쿠폰, 미니 키오스크, 위챗, 가로모드" autocomplete="off"><button class="btn primary">검색</button></form>
+      <div class="nv-quick">${['쿠폰', '지역화폐', '외국인 결제', '미니 키오스크', '리뷰', '지원 POS', '업데이트 방법'].map((w) => `<button type="button" data-nvq="${w}">${w}</button>`).join('')}</div>
+    </section>
+    ${q ? '' : `<div class="nv-tabs">${NV_TABS.map(([k, l]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-nvt="${k}">${l} <em>${all.filter((r) => r.kind === k).length}</em></button>`).join('')}
+      <span class="sp"></span><a class="btn small ghost" href="https://guide.naverfincorp.com/partner" target="_blank" rel="noopener">네이버 대리점 가이드 ↗</a>${isSuper() ? '<button type="button" class="btn small primary" id="nvAdd">＋ 항목 추가</button>' : ''}</div>`}
+    <div class="nv-content">${content}</div>`;
+  bindCrumbs(el);
+  el.querySelector('#nvf').onsubmit = (e) => { e.preventDefault(); st.nvQ = cleanQ(e.target.q.value); st.nvOpen = null; render(); };
+  el.querySelectorAll('[data-nvq]').forEach((b) => b.onclick = () => { st.nvQ = b.dataset.nvq; render(); });
+  const clr = el.querySelector('#nvClr'); if (clr) clr.onclick = () => { st.nvQ = ''; render(); };
+  el.querySelectorAll('[data-nvt]').forEach((b) => b.onclick = () => { st.nvTab = b.dataset.nvt; render(); });
+  el.querySelectorAll('[data-nvc]').forEach((b) => b.onclick = () => { st.nvCat = b.dataset.nvc; render(); });
+  el.querySelectorAll('.nv-card').forEach((c) => c.onclick = (e) => { if (e.target.closest('a,button')) return; c.classList.toggle('open'); });
+  const add = el.querySelector('#nvAdd'); if (add) add.onclick = () => nvDialog({ kind: tab === 'update' ? 'update' : tab === 'notice' ? 'notice' : 'feature', cat: st.nvCat && st.nvCat !== '전체' ? st.nvCat : '결제' }, el);
+  el.querySelectorAll('[data-nvedit]').forEach((b) => b.onclick = () => nvDialog(all.find((r) => r.id === Number(b.dataset.nvedit)), el));
+  el.querySelectorAll('[data-nvdel]').forEach((b) => b.onclick = async () => {
+    const r = all.find((x) => x.id === Number(b.dataset.nvdel)); if (!r || !confirm(`'${r.title}' 항목을 삭제할까요?`)) return;
+    const { error } = await sb.from('naver_features').delete().eq('id', r.id); if (error) return fail(error);
+    nvCache = all.filter((x) => x.id !== r.id); toast('삭제했습니다.'); naverView(el);
+  });
+}
+function nvDialog(r, el) {
+  const isEdit = !!r.id;
+  const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const w = modal(isEdit ? '항목 편집' : '네이버 커넥트 항목 추가', `
+    <div class="row2"><label class="field"><span>구분</span><select name="kind">${opt(NV_TABS.map(([k, l]) => [k, l.replace(' 찾기', '').replace(' 내역', '')]), r.kind)}</select></label>
+      <label class="field"><span>분류 <small>(기능일 때)</small></span><select name="cat">${opt(NV_CATS.map((c) => [c, c]), r.cat)}</select></label></div>
+    <div class="row2"><label class="field"><span>버전 <small>(예: 2.9.2)</small></span><input type="text" name="version" value="${esc(r.version || '')}"></label>
+      <label class="field"><span>날짜</span><input type="date" name="released" value="${esc(r.released || '')}"></label></div>
+    <div class="row2"><label class="field"><span>상태</span><input type="text" name="status" list="nvst" value="${esc(r.status || '사용 가능')}"><datalist id="nvst"><option value="사용 가능"><option value="준비중"><option value="일부 POS 준비중"><option value="종료"><option value="배포"><option value="안내"></datalist></label>
+      <label class="field"><span>네이버 안내 링크</span><input type="url" name="url" value="${esc(r.url || '')}" placeholder="https://guide.naverfincorp.com/..."></label></div>
+    <label class="field"><span>제목</span><input type="text" name="title" required maxlength="120" value="${esc(r.title || '')}"></label>
+    <div class="field"><span>내용</span>${mdEditor('body', r.body || '', 7)}</div>
+    <label class="field"><span>검색어 <small>(쉼표로 구분, 다른 표현)</small></span><input type="text" name="tags" value="${esc(r.tags || '')}"></label>`,
+  async (v, form) => {
+    const row = { kind: v.kind, cat: v.kind === 'feature' ? v.cat : v.kind === 'update' ? '업데이트' : '공지·정책', version: v.version.trim(), released: v.released || null,
+      status: v.status.trim(), url: v.url.trim(), title: v.title.trim(), body: form.body.value, tags: v.tags.trim(), updated_at: new Date().toISOString() };
+    const res = isEdit ? await sb.from('naver_features').update(row).eq('id', r.id) : await sb.from('naver_features').insert(row);
+    if (res.error) throw res.error;
+    nvCache = null; toast(isEdit ? '저장했습니다.' : '추가했습니다.'); naverView(el);
+  }, isEdit ? '저장' : '추가', true);
+  bindMdEditors(w);
 }
 
 async function libSearchView(el, lib) {
@@ -2394,7 +2511,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=5335d64'), import('./docfill.js?v=5335d64'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=810e619'), import('./docfill.js?v=810e619'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2545,7 +2662,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5335d64')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=810e619')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3185,7 +3302,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=5335d64');
+  const V = await import('./viewer.js?v=810e619');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3327,7 +3444,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=5335d64');
+    const V = await import('./viewer.js?v=810e619');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
