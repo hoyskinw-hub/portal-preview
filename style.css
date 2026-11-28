@@ -1012,12 +1012,13 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .iss-stat span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .iss-stat.e { border-top-color: #e5484d; } .iss-stat.r { border-top-color: #f5b300; } .iss-stat.ing { border-top-color: #2563eb; }
 .iss-stat.on { background: #15223b; border-color: #15223b; } .iss-stat.on b { color: #fff; } .iss-stat.on span { color: #b8c3d9; }
-.iss-body { display: grid; grid-template-columns: 210px 1fr; gap: 18px; align-items: start; }
+.iss-body { display: grid; grid-template-columns: 228px 1fr; gap: 18px; align-items: start; }
 .iss-cats { position: sticky; top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .iss-cats button { display: flex; align-items: center; gap: 9px; border: 0; background: none; border-radius: 9px; padding: 9px 10px; font-size: 13.5px; font-weight: 600; color: #3a4556; cursor: pointer; text-align: left; }
 .iss-cats button span { flex: 1; min-width: 0; }
 .iss-cats button em { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 600; }
 .iss-cats button:hover { background: #f3f5f9; }
+.iss-cats button.zero, .iss-chips button.zero:not(.on) { opacity: .45; }
 .iss-cats button.on { background: #eef3ff; color: #1d4ed8; } .iss-cats button.on em { color: #1d4ed8; }
 .iss .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #15223b; }
 .iss .dot.c-pay, .iss-cat.c-pay { --cc: var(--c-pay); } .iss .dot.c-dev, .iss-cat.c-dev { --cc: var(--c-dev); }

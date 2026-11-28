@@ -454,7 +454,6 @@ async function viewIssues(main) {
   const mark = (t) => { const e = esc(t); if (!words.length) return e; const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'); return e.replace(re, '<mark>$1</mark>'); };
   const first = all.reduce((m, x) => x.first_seen < m ? x.first_seen : m, '9999'), last = all.reduce((m, x) => x.last_seen > m ? x.last_seen : m, '0');
   const ymd = (d) => String(d || '').slice(2).replace(/-/g, '.');
-  const md = (d) => String(d || '').slice(5).replace('-', '.');
   const row = (it) => {
     const open = st.isOpen === it.id;
     const srcs = (it.sources || []).slice().sort((a, b) => b.d.localeCompare(a.d));
@@ -467,7 +466,7 @@ async function viewIssues(main) {
           ${open ? '' : `<span class="iss-row-sym">${mark(it.symptom)}</span>`}
         </span>
         <span class="iss-row-side"><span class="iss-st ${ISSUE_ST[it.status] || ''}">${esc(it.status)}</span>
-          <span class="iss-when" title="마지막 언급 ${esc(it.last_seen)}">${md(it.last_seen)}</span><span class="iss-n" title="언급된 주차 수">${it.n}회</span></span>
+          <span class="iss-when" title="마지막 언급 ${esc(it.last_seen)}">${ymd(it.last_seen)}</span><span class="iss-n" title="언급된 주차 수">${it.n}회</span></span>
       </button>
       ${open ? `<div class="iss-detail">
         <div class="iss-blocks">
@@ -496,10 +495,10 @@ async function viewIssues(main) {
       ${stat('ing', '진행 중', cntSt('진행'), st.isSt === '진행', 'ing')}
     </div>
     <div class="iss-body">
-      <nav class="iss-cats">${['전체', ...ISSUE_CATS.map(([k]) => k)].map((c) => `<button type="button" class="${st.isCat === c ? 'on' : ''}" data-ic="${c}"><i class="dot c-${c}"></i><span>${c === '전체' ? '전체' : esc(ISSUE_CAT[c])}</span><em>${cntCat(c)}</em></button>`).join('')}</nav>
+      <nav class="iss-cats">${['전체', ...ISSUE_CATS.map(([k]) => k)].map((c) => `<button type="button" class="${st.isCat === c ? 'on' : ''} ${cntCat(c) ? '' : 'zero'}" data-ic="${c}"><i class="dot c-${c}"></i><span>${c === '전체' ? '전체' : esc(ISSUE_CAT[c])}</span><em>${cntCat(c)}</em></button>`).join('')}</nav>
       <section class="iss-main">
         <div class="iss-tool">
-          <div class="iss-chips">${['', ...Object.keys(ISSUE_ST)].map((v) => `<button type="button" class="${st.isSt === v ? 'on' : ''}" data-ist="${v}">${v || '모든 상태'} <em>${cntSt(v)}</em></button>`).join('')}</div>
+          <div class="iss-chips">${['', ...Object.keys(ISSUE_ST)].map((v) => `<button type="button" class="${st.isSt === v ? 'on' : ''} ${cntSt(v) ? '' : 'zero'}" data-ist="${v}">${v || '모든 상태'} <em>${cntSt(v)}</em></button>`).join('')}</div>
           <div class="iss-sort">${q ? '<span>관련도순</span>' : [['recent', '최근순'], ['freq', '자주 나온 순']].map(([v, l]) => `<button type="button" class="${(st.isSort || 'recent') === v ? 'on' : ''}" data-iso="${v}">${l}</button>`).join('')}</div>
         </div>
         <p class="iss-count">${q ? `"<b>${esc(q)}</b>" 관련 ` : ''}<b>${list.length}</b>건${st.isCat !== '전체' ? ` · ${esc(ISSUE_CAT[st.isCat])}` : ''}</p>
