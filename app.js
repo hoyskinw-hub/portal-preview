@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3da261b';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=9c78238';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2284,8 +2284,10 @@ function showPolicyAuto(P) {
 let rankSnap = null;
 const rkNorm = (s) => String(s || '').normalize('NFC').replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|[\s().·,-]/g, '').toLowerCase();
 const rkTest = (n) => /테스트|test/i.test(n);
+const RK_MODES = [['d', '일간'], ['m', '이번 달'], ['t', '누적']];
+const rkLbl = (m) => (m === 'd' ? '어제' : m === 'm' ? '이번 달' : '누적');
 function rkRank(rows, mode) {
-  const list = (rows || []).filter((r) => !rkTest(r.n)).map((r) => ({ ...r, v: mode === 'm' ? r.m : r.t })).sort((a, b) => b.v - a.v);
+  const list = (rows || []).filter((r) => !rkTest(r.n)).map((r) => ({ ...r, v: mode === 'd' ? r.d : mode === 'm' ? r.m : r.t })).sort((a, b) => b.v - a.v || (mode === 'd' ? b.m - a.m : 0));
   let rank = 0, prev = null;
   list.forEach((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } r.rank = rank; });
   return list;
@@ -2311,10 +2313,17 @@ let rankMap = new Map(), myRank = null;
 // 대리점 화면: 내 순위만 (다른 대리점 이름·수량은 가림)
 function myRankCard(r) {
   if (!r?.found) return '';
-  const mode = st.rkMode === 'm' ? 'm' : 't', P = mode === 'm' ? r.pm : r.pt;
+  const mode = ['m', 'd'].includes(st.rkMode) ? st.rkMode : 't', P = mode === 'm' ? r.pm : mode === 'd' ? (r.pd || null) : r.pt;
   const medal = (k) => (k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : `${k}위`);
   const d = String(r.base_date).slice(5).replace('-', '.');
-  if (!P) return '';
+  if (!P) return mode === 'd' ? `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <p class="rk-empty">일간 순위는 다음 갱신부터 보입니다.</p></div>` : '';
+  if (mode === 'd' && !P.v) return `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="rk-me"><div class="rk-big">-</div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div><div class="rk-sub">${esc(d)} 설치 <b>0대</b></div>
+    <div class="rk-sub2">이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대</div>
+    <div class="rk-next">🎯 1대만 설치해도 일간 순위에 올라갑니다</div></div></div></div>`;
   let html = '', last = -1;
   const idx = (P.ranks || []).filter((x) => P.i <= 3 ? x.i <= 4 : x.i <= 2 || Math.abs(x.i - P.i) <= 1);
   for (const x of idx) {
@@ -2327,10 +2336,10 @@ function myRankCard(r) {
   const mv = r.prev && mode === 't' ? r.prev.rank - P.rank : null;
   return `<div class="card rk">
     <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
-    <div class="rk-ctl"><div class="rk-seg">${[['t', '누적'], ['m', '이번 달']].map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="rk-me"><div class="rk-big">${P.rank}<small>위</small></div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div>
-      <div class="rk-sub">${mode === 'm' ? '이번 달' : '누적'} <b>${P.v.toLocaleString()}대</b> · 상위 ${top}% · 전체 ${P.n.toLocaleString()}곳</div>
-      <div class="rk-sub2">${mode === 'm' ? `누적 ${r.t.toLocaleString()}대` : `이번 달 +${r.m.toLocaleString()}대`} · 어제 +${r.d.toLocaleString()}대
+      <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${P.v.toLocaleString()}대</b> · ${mode === 'd' ? '' : `상위 ${top}% · `}전체 ${P.n.toLocaleString()}곳</div>
+      <div class="rk-sub2">${mode === 't' ? `이번 달 +${r.m.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : mode === 'm' ? `누적 ${r.t.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : `이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대`}
         ${mv ? ` · 한 달 전보다 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}계단</b>` : ''}</div>
       ${P.gap ? `<div class="rk-next">🎯 한 계단 위까지 <b>${P.gap.toLocaleString()}대</b></div>` : '<div class="rk-next">👑 1위입니다!</div>'}</div></div>
     <ol class="rk-list">${html}</ol>
@@ -2385,30 +2394,31 @@ function rankCard(snap) {
   }
   const top = me ? Math.max(1, Math.ceil((me.rank / n) * 100)) : null;
   const viewSeg = `<div class="rk-seg rk-view">${[['hq', '본사 보기'], ['ag', '대리점 미리보기']].map(([k, l]) => `<button type="button" data-rkv="${k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  const modeSeg = `<div class="rk-seg">${[['t', '누적'], ['m', '이번 달']].map(([k, l]) => `<button type="button" data-rk="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const modeSeg = `<div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rk="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (view === 'hq') {   // 본사: 이름·수량 모두 공개, 우리 포털 대리점은 코드 표시
     const codeOf = new Map(agencies.map((a) => [rkNorm(rkNameOf(a.code) || a.name), a.code]));
     const ours = list.filter((r) => codeOf.has(rkNorm(r.n)));
     const q = rkNorm(st.rkQ || '');
     const qc = String(st.rkQ || '').trim().toLowerCase();
     const hit = (r) => rkNorm(r.n).includes(q) || String(codeOf.get(rkNorm(r.n)) || '').toLowerCase().includes(qc);
-    const rowsHq = (q ? list.filter(hit) : st.rkAll ? list : list.slice(0, 6)).map((r) => { const c = codeOf.get(rkNorm(r.n));
+    const dayN = list.filter((r) => r.v > 0).length;
+    const rowsHq = (q ? list.filter(hit) : mode === 'd' ? list.filter((r) => r.v > 0).slice(0, st.rkAll ? 1e4 : 10) : st.rkAll ? list : list.slice(0, 6)).map((r) => { const c = codeOf.get(rkNorm(r.n));
       return `<li class="${c ? 'ours' : ''}"><span class="rk-r">${medal(r.rank)}</span><span class="rk-nm">${esc(r.n)}</span>${c ? `<em class="rk-code">${esc(c)}</em>` : ''}<b>${r.v.toLocaleString()}</b></li>`; }).join('');
     return `<div class="card rk">
       <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준 · ${n.toLocaleString()}곳</span></div>
       <div class="rk-ctl">${modeSeg}${viewSeg}</div>
       <input type="search" class="rk-q" placeholder="🔍 대리점명·코드 찾기" value="${esc(st.rkQ || '')}">
-      <p class="rk-ours">우리 포털 대리점 <b>${ours.length}곳</b>${ours[0] ? ` · 최고 <b>${ours[0].rank}위</b> ${esc(ours[0].n)}` : ''} <span class="muted">(코드 표시)</span></p>
+      <p class="rk-ours">${mode === 'd' ? `${esc(d)} 하루 설치 <b>${list.reduce((a, r) => a + r.v, 0).toLocaleString()}대</b> · 설치한 대리점 <b>${dayN}곳</b>${ours.filter((r) => r.v > 0).length ? ` · 우리 포털 <b>${ours.filter((r) => r.v > 0).length}곳</b>` : ''}` : `우리 포털 대리점 <b>${ours.length}곳</b>${ours[0] ? ` · 최고 <b>${ours[0].rank}위</b> ${esc(ours[0].n)}` : ''}`} <span class="muted">(코드 표시)</span></p>
       <ol class="rk-list hq${st.rkAll || q ? ' all' : ''}">${rowsHq || '<li class="rk-gap">찾는 대리점이 없습니다</li>'}</ol>
-      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : `전체 ${n.toLocaleString()}곳 보기`}</button><button type="button" class="link" data-rkmap>코드 매핑 (${agencies.filter((a) => found(a.code) >= 0).length}/${agencies.length})</button><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
+      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : mode === 'd' ? `설치한 ${dayN}곳 모두 보기` : `전체 ${n.toLocaleString()}곳 보기`}</button><button type="button" class="link" data-rkmap>코드 매핑 (${agencies.filter((a) => found(a.code) >= 0).length}/${agencies.length})</button><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
   }
   return `<div class="card rk">
     <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl">${modeSeg}${viewSeg}</div>
     <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">👁 대리점 <select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select></label></div>
     ${me ? `<div class="rk-me"><div class="rk-big">${me.rank}<small>위</small></div><div><div class="rk-who">${esc(ag?.name || me.n)}</div>
-      <div class="rk-sub">${mode === 'm' ? '이번 달' : '누적'} <b>${me.v.toLocaleString()}대</b> · 상위 ${top}% · 전체 ${n.toLocaleString()}곳</div>
-      <div class="rk-sub2">${mode === 'm' ? `누적 ${me.t.toLocaleString()}대` : `이번 달 +${me.m.toLocaleString()}대`} · 어제 +${me.d.toLocaleString()}대</div></div></div>`
+      <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${me.v.toLocaleString()}대</b>${mode === 'd' && !me.v ? ' · 설치 없음' : ` · 상위 ${top}%`} · 전체 ${n.toLocaleString()}곳</div>
+      <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div></div></div>`
       : `<p class="rk-empty">설치 현황에서 '${esc(ag?.name || '')}'을(를) 찾지 못했습니다. 대리점명이 다르게 적혀 있을 수 있습니다.</p>`}
     <ol class="rk-list">${html}</ol>
     <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
@@ -2914,7 +2924,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=3da261b'), import('./docfill.js?v=3da261b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=9c78238'), import('./docfill.js?v=9c78238'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3065,7 +3075,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3da261b')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=9c78238')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3705,7 +3715,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=3da261b');
+  const V = await import('./viewer.js?v=9c78238');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3847,7 +3857,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=3da261b');
+    const V = await import('./viewer.js?v=9c78238');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
