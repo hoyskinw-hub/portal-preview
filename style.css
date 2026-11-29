@@ -1219,3 +1219,35 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
   .h-must-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
   .h-mc { scroll-snap-align: start; min-height: 140px; }
 }
+
+/* 공지 읽음 현황 · 자료 열람 · 대리점 활동 */
+.rd-box { margin-top: 12px; }
+.rd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 700; font-size: 15px; }
+.rd-head .btn { margin-left: auto; }
+.rd-bar, .ac-rate { display: inline-block; width: 120px; height: 8px; border-radius: 99px; background: #eef1f6; overflow: hidden; vertical-align: middle; }
+.rd-bar i, .ac-rate i { display: block; height: 100%; background: #2563eb; border-radius: 99px; }
+.ac-rate { width: 60px; height: 6px; }
+.rd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 6px; }
+.rd-cols h5 { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
+.rd-chip { display: inline-flex; gap: 5px; align-items: baseline; background: #eef6ff; border-radius: 7px; padding: 3px 8px; margin: 0 5px 5px 0; font-size: 13px; }
+.rd-chip.no { background: #fff1f0; }
+.rd-chip small { color: var(--muted); font-size: 11px; }
+.pv-stat { font-weight: 600; color: #2456c7; }
+.pv-top { padding: 4px 0; }
+.pv-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; cursor: pointer; border-top: 1px solid #f0f2f6; }
+.pv-row:first-child { border-top: 0; } .pv-row:hover { background: #f7f9fc; }
+.pv-row b { width: 20px; color: #2563eb; } .pv-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pv-row em { font-style: normal; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.iss-stat b small { font-size: 14px; color: var(--muted); font-weight: 600; }
+.ac-q { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; width: 170px; margin-right: 4px; }
+.ac-tbl-wrap { padding: 0; overflow-x: auto; margin-top: 10px; }
+.ac-tbl { width: 100%; font-size: 13.5px; }
+.ac-tbl th { white-space: nowrap; }
+.ac-tbl td { white-space: nowrap; }
+.ac-tbl tbody tr { cursor: pointer; } .ac-tbl tbody tr:hover { background: #f7f9fc; }
+.iss-st.gray { background: #f1f3f7; color: #8a94a6; }
+@media (max-width: 760px) {
+  .rd-cols { grid-template-columns: 1fr; }
+  .rd-head .btn { margin-left: 0; }
+  .ac-q { width: 130px; }
+}
