@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=e077d8e';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=8819b8c';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2255,19 +2255,30 @@ function editPolicy(P0) {
   const drawOrder = () => { ord.innerHTML = [...box.querySelectorAll('.pe-card')].map((el, i) => `<li data-u="${el.dataset.uid}"><span class="pe-grip" aria-label="끌어서 순서 바꾸기">☰</span><b>${i + 1}</b><span class="pe-ol t-${esc(el.querySelector('[data-k="tone"]').value)}">${esc(label(el))}</span></li>`).join(''); };
   const renum = () => { box.querySelectorAll('.pe-card legend').forEach((l, i) => l.firstChild.textContent = `카드 ${i + 1} `); drawOrder(); };
   const applyOrder = () => { [...ord.children].forEach((li) => box.appendChild(box.querySelector(`.pe-card[data-uid="${li.dataset.u}"]`))); renum(); };
-  // 끌어서 순서 바꾸기 (마우스·터치 모두)
+  // 끌어서 순서 바꾸기 (마우스·터치 모두) — 끄는 동안엔 DOM을 옮기지 않고 위치만 움직여 손가락을 놓치지 않게 함
   ord.addEventListener('pointerdown', (e) => {
-    const grip = e.target.closest('li'); if (!grip) return;
-    e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag');
-    let moved = false;
+    const li = e.target.closest('li'); if (!li || e.button > 0) return;
+    e.preventDefault();
+    const items = [...ord.children], from = items.indexOf(li);
+    const rects = items.map((x) => x.getBoundingClientRect()), h = rects[from].height + 6, y0 = e.clientY;
+    let to = from;
+    try { li.setPointerCapture(e.pointerId); } catch { /* 일부 브라우저 */ }
+    li.classList.add('drag');
     const move = (ev) => {
-      moved = true;
-      const sib = [...ord.children].filter((x) => x !== grip);
-      const after = sib.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
-      ord.insertBefore(grip, after || null);
+      if (ev.pointerId !== e.pointerId) return;
+      ev.preventDefault();
+      const dy = ev.clientY - y0; li.style.transform = `translateY(${dy}px)`;
+      const cy = rects[from].top + rects[from].height / 2 + dy;
+      to = rects.filter((r, i) => i !== from && cy > r.top + r.height / 2).length;
+      items.forEach((x, i) => { if (i === from) return; x.style.transform = from < to && i > from && i <= to ? `translateY(${-h}px)` : from > to && i >= to && i < from ? `translateY(${h}px)` : ''; });
     };
-    const up = () => { grip.classList.remove('drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) applyOrder(); };
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    const up = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      items.forEach((x) => { x.style.transform = ''; }); li.classList.remove('drag');
+      if (to !== from) { const rest = items.filter((x) => x !== li); ord.insertBefore(li, rest[to] || null); applyOrder(); }
+    };
+    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   });
   box.addEventListener('input', (e) => { if (e.target.matches('[data-k="tag"],[data-k="big"],[data-k="tone"]')) drawOrder(); });
   box.addEventListener('change', (e) => { if (e.target.matches('[data-k="tone"]')) drawOrder(); });
@@ -2945,7 +2956,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=e077d8e'), import('./docfill.js?v=e077d8e'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=8819b8c'), import('./docfill.js?v=8819b8c'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3096,7 +3107,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=e077d8e')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=8819b8c')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3736,7 +3747,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=e077d8e');
+  const V = await import('./viewer.js?v=8819b8c');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3878,7 +3889,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=e077d8e');
+    const V = await import('./viewer.js?v=8819b8c');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
