@@ -63,7 +63,7 @@ const isManager = () => me?.role === 'manager';
 const isProspect = () => me?.role === 'prospect';
 const isOwner = () => !isAdmin() && me?.agency_role === 'owner';
 // 대표자만 보는 메뉴 (계약 메뉴를 만들면 'contracts'도 여기에 포함되어 있어 자동으로 대표자 전용)
-const OWNER_ONLY = new Set(['myagency', 'contracts']);
+const OWNER_ONLY = new Set(['myagency', 'contracts', 'settle']);
 const ROLE_LABEL = { owner: '대표자', staff: '직원' };
 const agencyName = (code) => agencies.find((a) => a.code === code)?.name || code;
 let toastTimer;
@@ -277,6 +277,8 @@ async function render() {
   const libSeenKey = `portal_lib_seen_${me.id}`;
   const { count: newLib } = await sb.from('lib_pages').select('id', { count: 'exact', head: true })
     .gt('created_at', safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString());
+  let newDocs = 0;
+  if (isOwner()) { const { count, error: de } = await sb.from('agency_docs').select('id', { count: 'exact', head: true }).is('first_viewed_at', null); newDocs = de ? 0 : count || 0; }
   let obPending = 0;
   if (isAdmin()) { const { count } = await sb.from('onboard_apps').select('id', { count: 'exact', head: true }).eq('status', 'submitted'); obPending = count || 0; }
   // 전자계약: 본사 = 본사 날인 대기 수 / 대표자 = 날인할 계약 수
@@ -305,15 +307,15 @@ async function render() {
     qCnt = answered.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(lastCmt(p).created_at)).length;
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
-  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['onboarding', '개설 신청', '📝', obPending],
+  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
     ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢']].filter(([k]) => isSuper() || k !== 'agencies');
   const inHq = isAdmin() && HQ_TABS.some(([k]) => k === st.tab);
   const hqSum = HQ_TABS.reduce((a, t) => a + (t[3] || 0), 0);
   const tabs = isProspect() ? [['onboard', '대리점 개설 신청']] : isAdmin()
     ? [['home', '홈'], ['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ']]
     : [['home', '홈'], ['notices', '공지사항', newNotice], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의', qCnt],
-       ['contracts', '전자계약', ctCnt], ['myagency', '우리 대리점', memberPending]].filter(([k]) => (isOwner() || !OWNER_ONLY.has(k)) && (k !== 'contracts' || ctReady) && menuOn(k));
-  const ICON = { home: '🏠', notices: '📢', library: '📚', faq: '❓', board: '💬', myagency: '🏢', contracts: '✍️' };
+       ['contracts', '전자계약', ctCnt], ['settle', '정산·지급', newDocs], ['myagency', '우리 대리점', memberPending]].filter(([k]) => (isOwner() || !OWNER_ONLY.has(k)) && (k !== 'contracts' || ctReady) && menuOn(k));
+  const ICON = { home: '🏠', notices: '📢', library: '📚', faq: '❓', board: '💬', myagency: '🏢', contracts: '✍️', settle: '💰' };
   if (!isAdmin() && !tabs.some(([k]) => k === st.tab) && !(st.tab === 'search' && !isProspect())) st.tab = tabs[0][0];
   const whoName = isProspect() ? `<b>${esc(me.requested_name || '신규 대리점')}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip">신규 대리점</span>` : isAdmin() ? `${esc(me.contact_name || me.email)} <span class="role-chip owner">${isSuper() ? '총관리자' : '본사 담당자'}</span>` : `<b>${esc(agencyName(me.agency_code))}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip ${me.agency_role}">${ROLE_LABEL[me.agency_role] || '직원'}</span>`;
   app.innerHTML = `
@@ -330,7 +332,7 @@ async function render() {
     <main id="main"></main>
     ${!isAdmin() && tabs.length > 1 ? (() => {
       // 모바일 하단 메뉴: 5개가 넘으면 자주 쓰는 4개 + [더보기]
-      const PRI = ['home', 'board', 'contracts', 'notices', 'library', 'faq', 'myagency'];
+      const PRI = ['home', 'board', 'settle', 'contracts', 'notices', 'library', 'faq', 'myagency'];
       const main4 = tabs.length > 5 ? PRI.map((k) => tabs.find((t) => t[0] === k)).filter(Boolean).slice(0, 4) : tabs;
       const more = tabs.filter((t) => !main4.includes(t)), moreCnt = more.reduce((a, t) => a + (t[2] || 0), 0);
       const btn = ([k, l, c]) => `<button class="${st.tab === k ? 'on' : ''}" data-tab="${k}"><span class="bi">${ICON[k]}${c ? `<i>${c}</i>` : ''}</span>${l}</button>`;
@@ -363,7 +365,7 @@ async function render() {
   // 로그인 후 처음 한 번: 새 알림 요약 팝업
   if (!isProspect()) showLoginBrief(isAdmin()
     ? [['inbox', '답변이 필요한 문의', qCnt], ['contracts', '본사 날인이 필요한 전자계약', ctCnt], ['users', '가입 승인 대기', pendingCnt], ['onboarding', '검토할 개설 신청', obPending]]
-    : [['board', '답변이 도착한 문의', qCnt], ['notices', '새 공지사항', newNotice || 0], ['library', '새로 올라온 자료', newLib || 0], ['contracts', '날인할 전자계약', ctReady ? ctCnt : 0], ['myagency', '직원 가입 승인 대기', memberPending]].filter(([k]) => menuOn(k)),
+    : [['board', '답변이 도착한 문의', qCnt], ['notices', '새 공지사항', newNotice || 0], ['library', '새로 올라온 자료', newLib || 0], ['settle', '새 정산·지급 자료', newDocs], ['contracts', '날인할 전자계약', ctReady ? ctCnt : 0], ['myagency', '직원 가입 승인 대기', memberPending]].filter(([k]) => menuOn(k)),
   goTab, { seenNotice: safeLS.get(seenKey) || '1970-01-01', seenLib: safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString() });
   if (st.tab === 'notices') safeLS.set(seenKey, new Date().toISOString());
   if (st.tab === 'library') safeLS.set(libSeenKey, new Date().toISOString());
@@ -389,6 +391,7 @@ async function render() {
     if (st.tab === 'menus') return isAdmin() ? await viewMenus(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'issues') return isAdmin() ? await viewIssues(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'activity') return isAdmin() ? await viewActivity(main) : viewHome(main, { pendingCnt });
+    if (st.tab === 'settle') return isAdmin() ? await viewSettleAdmin(main) : isOwner() ? await viewSettle(main) : viewHome(main, { pendingCnt });
   } catch (e) { fail(e); main.innerHTML = '<div class="empty">불러오지 못했습니다.</div>'; }
 }
 
@@ -1116,6 +1119,10 @@ async function briefDetails(k, ctx) {
     const { data } = await sb.from('notices').select('id,title,created_at').gt('created_at', ctx.seenNotice).order('created_at', { ascending: false }).limit(20);
     return (data || []).map((n) => ({ t: n.title, sub: fmt(n.created_at), nav: { tab: 'notices', noticeId: n.id } }));
   }
+  if (k === 'settle') {
+    const { data } = await sb.from('agency_docs').select('id,title,period,kind').is('first_viewed_at', null).order('created_at', { ascending: false }).limit(20);
+    return (data || []).map((d) => ({ t: d.title, sub: `${d.period} · ${d.kind}`, nav: { tab: 'settle' } }));
+  }
   if (k === 'library') {
     const { data } = await sb.from('lib_pages').select('id,title,created_at').gt('created_at', ctx.seenLib).order('created_at', { ascending: false }).limit(20);
     return (data || []).map((p) => ({ t: p.title, sub: `새 자료 · ${fmt(p.created_at)}`, nav: { tab: 'library', libPage: p.id } }));
@@ -1767,7 +1774,7 @@ async function viewActivity(main) {
   const LBL = { hot: ['활발', 'ok'], warm: ['뜸함', 'todo'], cold: ['관심 필요', 'no'], none: ['미가입', 'gray'] };
   const cnt = (k) => rows.filter((r) => k === 'all' || r.st8 === k).length;
   const list = rows.filter((r) => (f === 'all' || r.st8 === f) && (!q || `${r.agency_name}${r.agency_code}${r.manager_name || ''}`.includes(q)))
-    .sort((a, b) => (st.acSort === 'name' ? a.agency_name.localeCompare(b.agency_name) : age(a.last_seen) - age(b.last_seen)));
+    .sort((a, b) => (st.acSort === 'name' ? a.agency_name.localeCompare(b.agency_name) : (age(a.last_seen) - age(b.last_seen)) || (b.members - a.members) || a.agency_name.localeCompare(b.agency_name)));
   const joined = rows.filter((r) => r.members);
   const avg = (arr) => arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : 0;
   main.innerHTML = `<div class="ac">
@@ -1792,6 +1799,134 @@ async function viewActivity(main) {
   main.querySelectorAll('[data-acs]').forEach((b) => b.onclick = () => { st.acSort = b.dataset.acs; render(); });
   const qi = main.querySelector('#acQ'); qi.onchange = () => { st.acQ = qi.value; render(); };
   main.querySelectorAll('[data-acag]').forEach((tr) => tr.onclick = () => { resetView(); Object.assign(st, { tab: 'board', agency: tr.dataset.acag }); render(); });
+}
+
+// =====================================================================
+//  정산·지급 자료 (v17) — 본사 일괄 업로드 / 대리점 대표자만 열람
+// =====================================================================
+const DOC_KINDS = ['정산', '지급내역', '지급차감', '세금계산서', '기타'];
+const kb = (n) => !n ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
+const ymNow = (off = 0) => { const d = new Date(); d.setMonth(d.getMonth() + off); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+async function docDownload(d) {
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(d.storage_path, 120, { download: d.file_name });
+  if (error) return fail(error);
+  if (!isAdmin() && !d.first_viewed_at) sb.rpc('mark_doc_viewed', { did: d.id }).then(() => {});
+  window.location.href = data.signedUrl;
+}
+function docRowsHtml(list, admin) {
+  return list.map((d) => `<div class="doc-row" data-did="${d.id}">
+      <span class="doc-kind k${DOC_KINDS.indexOf(d.kind) + 1}">${esc(d.kind)}</span>
+      <span class="doc-t">${fileIcon(d.file_name)} ${esc(d.title)}${!admin && !d.first_viewed_at ? ' <span class="new">NEW</span>' : ''}<small>${esc(d.file_name)} · ${kb(d.size)}${d.note ? ' · ' + esc(d.note) : ''}</small></span>
+      ${admin ? `<span class="doc-ag">${esc(agencyName(d.agency_code))} <small>${esc(d.agency_code)}</small></span><span class="doc-seen ${d.first_viewed_at ? 'ok' : ''}">${d.first_viewed_at ? '✓ 확인 ' + ago(d.first_viewed_at) : '미확인'}</span>` : `<span class="doc-d">${ago(d.created_at)}</span>`}
+      <button type="button" class="btn small" data-ddl="${d.id}">⬇ 받기</button>
+      ${admin ? `<button type="button" class="link danger" data-ddel="${d.id}">삭제</button>` : ''}</div>`).join('');
+}
+async function viewSettle(main) {
+  const { data, error } = await sb.from('agency_docs').select('*').order('period', { ascending: false }).order('created_at', { ascending: false });
+  if (error) { main.innerHTML = '<div class="card empty">정산·지급 자료를 불러오지 못했습니다.</div>'; return; }
+  const periods = [...new Set(data.map((d) => d.period))];
+  const fresh = data.filter((d) => !d.first_viewed_at).length;
+  main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급 자료</h2><p>본사가 올린 우리 대리점의 정산서·지급내역입니다. 대표자 계정에서만 보입니다.${fresh ? ` · <b class="hl">새 자료 ${fresh}건</b>` : ''}</p></div></div>
+    ${periods.length ? periods.map((p) => `<section class="card doc-sec"><h3>${esc(p.replace('-', '년 '))}월 <small class="muted">${data.filter((d) => d.period === p).length}건</small></h3>
+      ${docRowsHtml(data.filter((d) => d.period === p), false)}</section>`).join('') : '<div class="card empty">아직 올라온 정산·지급 자료가 없습니다.</div>'}
+    <p class="muted small">자료 내용이 다르거나 궁금한 점은 1:1 문의로 남겨 주세요.</p>`;
+  main.querySelectorAll('[data-ddl]').forEach((b) => b.onclick = () => { const d = data.find((x) => x.id === Number(b.dataset.ddl)); docDownload(d); d.first_viewed_at = d.first_viewed_at || new Date().toISOString(); b.closest('.doc-row').querySelector('.new')?.remove(); });
+}
+// 파일 이름(또는 엑셀 안의 '대리점코드' 칸)으로 대리점 찾기
+async function guessAgency(file) {
+  const norm = (t) => String(t || '').replace(/\(주\)|㈜|주식회사|유한회사|\(유\)|[\s·_\-().]/g, '').toLowerCase();
+  const nm = norm(file.name.replace(/\.[^.]+$/, ''));
+  const nums = (file.name.match(/\d+/g) || []).filter((n) => n.length <= 5);
+  let hits = agencies.filter((a) => nums.includes(String(a.code)));
+  if (hits.length !== 1) { const byName = agencies.filter((a) => norm(a.name).length >= 2 && nm.includes(norm(a.name))); if (byName.length === 1) hits = byName; else if (!hits.length) hits = byName; }
+  if (hits.length === 1) return { code: hits[0].code, how: '파일명' };
+  if (XLS_EXT.test(file.name) && file.size < 15e6) {
+    try {
+      const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheetRows: 40 });
+      const codes = new Set(agencies.map((a) => String(a.code)));
+      for (const sn of wb.SheetNames.slice(0, 3)) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false });
+        for (let r = 0; r < rows.length; r++) {
+          const c = (rows[r] || []).findIndex((v) => /대리점\s*코드|대리점코드|대리점번호/.test(String(v || '')));
+          if (c >= 0) { const v = rows.slice(r + 1).map((x) => String((x || [])[c] || '').trim()).find((x) => codes.has(x)); if (v) return { code: v, how: '엑셀 대리점코드' }; }
+        }
+      }
+    } catch { /* 엑셀을 못 읽으면 직접 선택 */ }
+  }
+  return { code: hits.length ? '' : '', how: hits.length > 1 ? `후보 ${hits.length}곳 — 직접 선택` : '직접 선택' };
+}
+async function viewSettleAdmin(main) {
+  const per = st.sdP || ymNow(-1);
+  const { data, error } = await sb.from('agency_docs').select('*').eq('period', per).order('agency_code').order('created_at');
+  if (error) { main.innerHTML = '<div class="card empty">정산 자료를 쓰려면 데이터베이스 변경(v17_agency_docs.sql)을 먼저 적용해야 합니다.</div>'; return; }
+  const q = (st.sdQ || '').trim();
+  const list = data.filter((d) => !q || `${agencyName(d.agency_code)}${d.agency_code}${d.title}`.includes(q));
+  const got = new Set(data.map((d) => d.agency_code)), seenN = data.filter((d) => d.first_viewed_at).length;
+  const agOpts = `<option value="">— 대리점 선택 —</option>${agencies.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} · ${esc(a.name)}</option>`).join('')}`;
+  main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급 자료</h2><p>대리점별 정산서·지급내역을 올리면 해당 대리점 <b>대표자</b>만 볼 수 있습니다. 대리점에는 '새 정산·지급 자료' 알림이 뜹니다.</p></div></div>
+    <section class="card sd-up">
+      <h3>⬆ 자료 올리기</h3>
+      <div class="sd-opts"><label>정산월 <input type="month" id="sdPer" value="${esc(per)}"></label>
+        <label>구분 <select id="sdKind">${DOC_KINDS.map((k) => `<option>${k}</option>`).join('')}</select></label>
+        <label class="grow">메모 <input type="text" id="sdNote" placeholder="(선택) 예: 11/25 정산분"></label></div>
+      <label class="sd-drop" id="sdDrop"><input type="file" id="sdFiles" multiple hidden><b>파일을 여기로 끌어다 놓거나 눌러서 선택</b><span>여러 개 한 번에 가능 · 파일명의 대리점코드·대리점명이나 엑셀 안 '대리점코드' 칸으로 대리점을 자동으로 찾습니다</span></label>
+      <div id="sdQueue"></div>
+    </section>
+    <div class="iss-tool"><div class="iss-chips"><span class="sd-sum">${esc(per)} · ${got.size}개 대리점 · ${data.length}건 · 대표자 확인 ${seenN}/${data.length}</span></div>
+      <div class="iss-sort"><input type="month" id="sdView" value="${esc(per)}" class="ac-q"><input type="search" id="sdQ" class="ac-q" placeholder="대리점·파일 찾기" value="${esc(q)}"></div></div>
+    <section class="card doc-sec">${list.length ? docRowsHtml(list, true) : '<div class="h-empty">이 달에 올린 자료가 없습니다.</div>'}</section>`;
+  const queue = []; const qBox = main.querySelector('#sdQueue');
+  const drawQ = () => {
+    qBox.innerHTML = !queue.length ? '' : `<table class="tbl sd-q"><thead><tr><th>파일</th><th>대리점</th><th>찾은 방법</th><th></th></tr></thead><tbody>${queue.map((x, i) => `<tr>
+        <td>${fileIcon(x.file.name)} ${esc(x.file.name)} <small class="muted">${kb(x.file.size)}</small></td>
+        <td><select data-qi="${i}" class="${x.code ? '' : 'need'}">${agOpts}</select></td><td class="muted small">${esc(x.how)}</td>
+        <td><button type="button" class="link danger" data-qx="${i}">빼기</button></td></tr>`).join('')}</tbody></table>
+      <div class="sd-go"><span class="muted small">${queue.filter((x) => x.code).length}/${queue.length}개 대리점 지정됨</span><button type="button" class="btn primary" id="sdGo">${queue.length}개 올리기</button></div>`;
+    qBox.querySelectorAll('[data-qi]').forEach((s) => { s.value = queue[+s.dataset.qi].code || ''; s.onchange = () => { queue[+s.dataset.qi].code = s.value; queue[+s.dataset.qi].how = '직접 선택'; drawQ(); }; });
+    qBox.querySelectorAll('[data-qx]').forEach((b) => b.onclick = () => { queue.splice(+b.dataset.qx, 1); drawQ(); });
+    const go = qBox.querySelector('#sdGo'); if (go) go.onclick = upload;
+  };
+  const add = async (files) => {
+    for (const f of files) { const g = await guessAgency(f); queue.push({ file: f, code: g.code, how: g.code ? g.how : g.how }); }
+    drawQ();
+  };
+  const upload = async () => {
+    const miss = queue.filter((x) => !x.code).length;
+    if (miss) return toast(`대리점을 정하지 않은 파일이 ${miss}개 있습니다.`);
+    const period = main.querySelector('#sdPer').value, kind = main.querySelector('#sdKind').value, note = main.querySelector('#sdNote').value.trim();
+    if (!period) return toast('정산월을 선택하세요.');
+    const btn = qBox.querySelector('#sdGo'); btn.disabled = true;
+    let ok = 0;
+    try {
+      for (const x of queue) {
+        btn.textContent = `올리는 중… ${ok + 1}/${queue.length}`;
+        const ext = (x.file.name.match(/\.[A-Za-z0-9]{1,8}$/) || [''])[0].toLowerCase();
+        const path = `${x.code}/settle/${crypto.randomUUID()}${ext}`;
+        const up = await sb.storage.from(BUCKET).upload(path, x.file, { contentType: x.file.type || 'application/octet-stream' });
+        if (up.error) throw up.error;
+        const ins = await sb.from('agency_docs').insert({ agency_code: x.code, period, kind, note, title: `${period.replace('-', '년 ')}월 ${kind}`, file_name: x.file.name, storage_path: path, size: x.file.size, uploaded_by: me.contact_name || me.email });
+        if (ins.error) { await sb.storage.from(BUCKET).remove([path]); throw ins.error; }
+        ok++;
+      }
+      toast(`${ok}개 파일을 올렸습니다.`); st.sdP = period; render();
+    } catch (e) { fail(e); btn.disabled = false; btn.textContent = `남은 ${queue.length - ok}개 다시 올리기`; queue.splice(0, ok); drawQ(); }
+  };
+  const inp = main.querySelector('#sdFiles'), drop = main.querySelector('#sdDrop');
+  inp.onchange = () => { add([...inp.files]); inp.value = ''; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]); };
+  main.querySelector('#sdView').onchange = (e) => { st.sdP = e.target.value; render(); };
+  main.querySelector('#sdPer').onchange = (e) => { if (!queue.length) { st.sdP = e.target.value; render(); } };
+  const qi = main.querySelector('#sdQ'); qi.onchange = () => { st.sdQ = qi.value; render(); };
+  main.querySelectorAll('[data-ddl]').forEach((b) => b.onclick = () => docDownload(data.find((x) => x.id === Number(b.dataset.ddl))));
+  main.querySelectorAll('[data-ddel]').forEach((b) => b.onclick = async () => {
+    const d = data.find((x) => x.id === Number(b.dataset.ddel)); if (!d || !confirm(`${agencyName(d.agency_code)} · ${d.file_name}\n이 자료를 삭제할까요? 대리점에서도 사라집니다.`)) return;
+    await sb.storage.from(BUCKET).remove([d.storage_path]);
+    const { error: e } = await sb.from('agency_docs').delete().eq('id', d.id); if (e) return fail(e);
+    toast('삭제했습니다.'); render();
+  });
 }
 
 async function libSearchView(el, lib) {
