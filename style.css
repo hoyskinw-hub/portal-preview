@@ -1297,3 +1297,11 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .rkm-row select.auto { border-color: #f5b300; background: #fffbea; }
 .rkm-row em { font-style: normal; font-size: 11px; font-weight: 700; color: #b07d00; }
 @media (max-width: 760px) { .rkm-row { flex-wrap: wrap; } .rkm-row select { max-width: none; flex-basis: 100%; } }
+
+/* 영업일지 반자동 등록 */
+.di-list { max-height: 55vh; overflow-y: auto; display: grid; gap: 8px; margin-top: 6px; }
+.di-row { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fff; }
+.di-row.skip { opacity: .55; background: #fafbfc; }
+.di-row p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: #1f2937; }
+.di-row select { width: 100%; font-size: 13px; padding: 5px; border: 1px solid var(--line); border-radius: 7px; }
+.di-row em { display: block; margin-top: 4px; font-style: normal; font-size: 11px; color: #b07d00; }

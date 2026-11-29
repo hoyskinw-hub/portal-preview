@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb } from './viewer.js?v=525e9f6';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=45297c5';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -501,6 +501,88 @@ function issueDialog(it, main) {
     viewIssues(main);
   }, isEdit ? '저장' : '등록', true);
 }
+// ── 영업일지 반자동 등록: PDF/텍스트에서 기술 관련 줄만 골라 기존 이슈에 붙이거나 새로 등록 ──
+const DIARY_SIG = /오류|에러|error|장애|안\s?됨|안\s?되|불가|미지원|멈춤|멈춰|먹통|다운|튕|재부팅|누락|지연|실패|중복|이중|망취소|취소\s?안|끊김|버그|연동|업데이트|버전|패치|펌웨어|개발|요청|개선|건의|추가\s?필요|문제|민원|불만|인식\s?안|호환/i;
+const DIARY_CAT = [['fuel', /주유|충전소|주유기/], ['connect', /커넥트|플레이스|네이버/], ['easy', /QR|간편|카카오페이|페이코|제로페이|삼성페이|애플페이/i], ['pos', /이지포스|EasyPOS|키오스크|오더|포스|POS/i],
+  ['dev', /단말|리더기|프린터|서명패드|IC|MSR/i], ['data', /전문|매출\s?전송|정산|대사/], ['api', /API|연동|외부/i], ['sec', /보안|인증|인증서|암호/], ['pay', /승인|취소|할부|카드/]];
+function diaryLines(pages) {
+  const out = [];
+  for (const items of pages.filter(Boolean)) {
+    const rows = [];
+    items.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach((it) => {
+      const r = rows.find((x) => Math.abs(x.y - it.y) < 3); if (r) r.items.push(it); else rows.push({ y: it.y, items: [it] });
+    });
+    rows.forEach((r) => out.push(r.items.sort((a, b) => a.x - b.x).map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim()));
+  }
+  return out;
+}
+function diaryPick(lines) {
+  // 줄바꿈으로 잘린 문장을 다시 잇기 (글머리표로 시작하는 줄에서 새 문단)
+  const MK = /^([-•·▶▷■□○●◦※✓➔*]|\(\d+\)|\d+[.)]|[①-⑳]|[A-Z]\.)\s*/;
+  const paras = [];
+  lines.map((l) => l.replace(/^(주요|내용|공유|기타|[가-힣])\s+(?=[-•✓(①-⑳])/, '').trim()).filter(Boolean).forEach((l) => {
+    const last = paras[paras.length - 1];
+    if (MK.test(l) || !last || last.length > 260 || (l.match(/\d[\d,]*/g) || []).length >= 4) paras.push(l); else paras[paras.length - 1] = last + ' ' + l;
+  });
+  const seen = new Set();
+  return paras.map((l) => l.replace(MK, '').replace(/^[\s\-•·]+/, '').replace(/\s*Ver\.\s*\d{6,}.*$/, '').trim())
+    .filter((l) => l.length >= 12 && l.length <= 400 && DIARY_SIG.test(l) && (l.match(/\d[\d,]*/g) || []).length < 6)
+    .filter((l) => { const k = l.replace(/\s/g, ''); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+async function diaryIntake(file, main) {
+  let lines;
+  try {
+    if (/\.pdf$/i.test(file.name)) { const doc = await loadPdfBytes(new Uint8Array(await file.arrayBuffer())); lines = diaryLines(await pdfTextItems(doc)); }
+    else lines = (await file.text()).split(/\r?\n/);
+  } catch (e) { return fail(e); }
+  const cand = diaryPick(lines);
+  if (!cand.length) return toast('기술 이슈로 보이는 줄을 찾지 못했습니다. (글자가 이미지인 PDF는 읽을 수 없습니다)');
+  const all = issueCache || [];
+  const ib = all.map((x) => ({ x, b: bigrams(`${x.title} ${x.keywords} ${x.symptom}`) }));
+  const props = cand.map((l) => {
+    const mine = bigrams(l);
+    const sims = ib.map(({ x, b }) => { let m = 0; mine.forEach((g) => { if (b.has(g)) m++; }); return { x, s: m / Math.max(1, mine.size) }; })
+      .filter((r) => r.s >= 0.3).sort((a, b) => b.s - a.s).slice(0, 3);
+    const strong = /오류|에러|장애|안\s?됨|안\s?되|불가|미지원|멈|먹통|누락|실패|중복|이중|요청|개선|건의/.test(l);
+    return { l, sims, act: sims[0]?.s >= 0.5 ? sims[0].x.id : strong ? 'new' : 'skip' };
+  });
+  const m8 = String(file.name).match(/(20\d{2})[.\-_]?(\d{2})[.\-_]?(\d{2})/) || String(file.name).match(/(?:^|\D)(\d{2})(\d{2})(\d{2})(?:\D|$)/);
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const d0 = m8 ? `${m8[1].length === 2 ? '20' + m8[1] : m8[1]}-${m8[2]}-${m8[3]}` : today;
+  const who0 = (String(file.name).replace(/\.[^.]+$/, '').match(/[가-힣]{2,4}(?=\s*(?:매니저|과장|대리|차장|부장|팀장)?\s*$)/) || [])[0] || '';
+  const opt = (p) => `<option value="skip" ${p.act === 'skip' ? 'selected' : ''}>건너뛰기</option><option value="new" ${p.act === 'new' ? 'selected' : ''}>＋ 새 이슈로 등록</option>${p.sims.map((r) => `<option value="${esc(r.x.id)}" ${p.act === r.x.id ? 'selected' : ''}>${esc(r.x.id)} ${esc(r.x.title.slice(0, 40))} (${Math.round(r.s * 100)}%)</option>`).join('')}`;
+  modal(`📄 영업일지에서 이슈 가져오기 · ${cand.length}줄`, `
+    <p class="hint">기술 관련으로 보이는 줄만 골랐습니다. 줄마다 <b>기존 이슈에 이력 추가</b> / <b>새 이슈 등록</b> / <b>건너뛰기</b>를 고르세요. 비슷한 기존 이슈는 일치율 순으로 보여 줍니다.</p>
+    <div class="row2"><label class="field"><span>일지 날짜</span><input type="date" name="d" value="${esc(d0)}" required></label>
+      <label class="field"><span>작성자</span><input type="text" name="who" value="${esc(who0)}" placeholder="예: 노기영" required></label></div>
+    <div class="di-list">${props.map((p, i) => `<div class="di-row ${p.act === 'skip' ? 'skip' : ''}"><p>${esc(p.l)}</p>
+      <select name="a_${i}" data-di>${opt(p)}</select>${p.sims[0] && p.act !== p.sims[0].x.id ? `<em>비슷: ${esc(p.sims[0].x.id)} ${Math.round(p.sims[0].s * 100)}%</em>` : ''}</div>`).join('')}</div>`,
+  async (v) => {
+    const d = v.d, who = v.who.trim(), src = { d, team: me.team || '채널영업', who };
+    let add = 0, made = 0;
+    const max0 = all.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0); let max = max0;
+    for (let i = 0; i < props.length; i++) {
+      const a = v['a_' + i], l = props[i].l; if (!a || a === 'skip') continue;
+      if (a === 'new') {
+        const cat = (DIARY_CAT.find(([, re]) => re.test(l)) || ['pay'])[0];
+        const row = { id: 'I' + String(++max).padStart(3, '0'), cat, type: /요청|개선|건의|미지원|불가|필요/.test(l) ? 'r' : 'e', status: '진행', title: l.slice(0, 120), symptom: l, cause_action: '', keywords: '',
+          sources: [src], first_seen: d, last_seen: d, n: 1, updated_at: new Date().toISOString() };
+        const { error } = await sb.from('tech_issues').insert(row); if (error) throw error;
+        all.unshift(row); made++;
+      } else {
+        const it = all.find((x) => x.id === a); if (!it) continue;
+        const srcs = it.sources || [];
+        if (srcs.some((s) => s.d === d && s.who === who)) continue;
+        const upd = { sources: [...srcs, src], n: (it.n || 0) + (srcs.some((s) => s.d === d) ? 0 : 1),
+          last_seen: d > it.last_seen ? d : it.last_seen, first_seen: d < it.first_seen ? d : it.first_seen, updated_at: new Date().toISOString() };
+        const { error } = await sb.from('tech_issues').update(upd).eq('id', it.id); if (error) throw error;
+        Object.assign(it, upd); add++;
+      }
+    }
+    issueCache = all; toast(`이력 추가 ${add}건 · 새 이슈 ${made}건을 반영했습니다.`); viewIssues(main);
+  }, '반영', true);
+  document.querySelectorAll('[data-di]').forEach((s) => s.onchange = () => s.closest('.di-row').classList.toggle('skip', s.value === 'skip'));
+}
 let issueCache = null;
 async function viewIssues(main) {
   if (!issueCache) {
@@ -559,6 +641,7 @@ async function viewIssues(main) {
       <div class="iss-acts">
         <button type="button" class="btn small ghost" id="isCsv" title="지금 보이는 조건의 이슈를 엑셀(CSV)로 받기">⬇ 엑셀로 받기</button>
         ${isSuper() ? `<label class="btn small ghost" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">⬆ 파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>
+        <label class="btn small ghost" title="주간 영업일지(PDF·텍스트)를 올리면 기술 관련 줄을 골라 기존 이슈에 붙이거나 새로 등록합니다">📄 영업일지 넣기<input type="file" id="isDiary" accept=".pdf,.txt" hidden></label>
         <button type="button" class="btn small primary" id="isAdd">＋ 이슈 등록</button>` : ''}
       </div>
     </div>
@@ -619,6 +702,7 @@ async function viewIssues(main) {
     if (error) return fail(error);
     issueCache = all.filter((x) => x.id !== id); st.isOpen = null; toast('삭제했습니다.'); viewIssues(main);
   });
+  const dia = main.querySelector('#isDiary'); if (dia) dia.onchange = () => { const f = dia.files[0]; dia.value = ''; if (f) diaryIntake(f, main); };
   const imp = main.querySelector('#isImp');
   if (imp) imp.onchange = async () => {
     const f = imp.files[0]; if (!f) return;
@@ -2826,7 +2910,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=525e9f6'), import('./docfill.js?v=525e9f6'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=45297c5'), import('./docfill.js?v=45297c5'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -2977,7 +3061,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=525e9f6')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=45297c5')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3617,7 +3701,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=525e9f6');
+  const V = await import('./viewer.js?v=45297c5');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3759,7 +3843,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=525e9f6');
+    const V = await import('./viewer.js?v=45297c5');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
