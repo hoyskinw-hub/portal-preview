@@ -1305,3 +1305,14 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .di-row p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: #1f2937; }
 .di-row select { width: 100%; font-size: 13px; padding: 5px; border: 1px solid var(--line); border-radius: 7px; }
 .di-row em { display: block; margin-top: 4px; font-style: normal; font-size: 11px; color: #b07d00; }
+
+/* 정책 카드 순서 끌어서 바꾸기 */
+.pe-ordbox { border: 1px dashed #c9d3e3; border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; background: #f8faff; }
+.pe-ordh { font-size: 13px; font-weight: 700; margin-bottom: 6px; } .pe-ordh small { font-weight: 400; margin-left: 4px; }
+.pe-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pe-order li { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: grab; touch-action: none; user-select: none; font-size: 14px; }
+.pe-order li.drag { cursor: grabbing; box-shadow: 0 6px 18px rgba(20,40,80,.18); border-color: #3b6fe0; background: #eef3ff; }
+.pe-order li b { color: #8a94a6; font-size: 12px; min-width: 14px; }
+.pe-grip { font-size: 18px; color: #8a94a6; line-height: 1; }
+.pe-ol { border-left: 4px solid #c4cbd6; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-ol.t-green { border-color: #03a94d; } .pe-ol.t-lime { border-color: #49c75a; } .pe-ol.t-red { border-color: #e04b37; } .pe-ol.t-blue { border-color: #3b6fe0; }
