@@ -2219,13 +2219,67 @@ function rkParse(text) {
   const tot = text.match(/\d{4}-\d{2}-\d{2}[^\t\n]*\t(\d+)/);
   return { base_date: base, rows, total: tot ? Number(tot[1]) : rows.reduce((a, r) => a + r.t, 0) };
 }
+let rankMap = new Map(), myRank = null;
+// 대리점 화면: 내 순위만 (다른 대리점 이름·수량은 가림)
+function myRankCard(r) {
+  if (!r?.found) return '';
+  const mode = st.rkMode === 'm' ? 'm' : 't', P = mode === 'm' ? r.pm : r.pt;
+  const medal = (k) => (k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : `${k}위`);
+  const d = String(r.base_date).slice(5).replace('-', '.');
+  if (!P) return '';
+  let html = '', last = -1;
+  const idx = (P.ranks || []).filter((x) => P.i <= 3 ? x.i <= 4 : x.i <= 2 || Math.abs(x.i - P.i) <= 1);
+  for (const x of idx) {
+    if (last >= 0 && x.i > last + 1) html += '<li class="rk-gap">⋯</li>';
+    const mine = x.i === P.i;
+    html += `<li class="${mine ? 'me' : ''}"><span class="rk-r">${medal(x.rank)}</span>${mine ? `<span class="rk-nm">우리 대리점</span><b>${P.v.toLocaleString()}대</b>` : '<span class="rk-mask">●●●●● 대리점</span>'}</li>`;
+    last = x.i;
+  }
+  const top = Math.max(1, Math.ceil(P.rank / P.n * 100));
+  const mv = r.prev && mode === 't' ? r.prev.rank - P.rank : null;
+  return `<div class="card rk">
+    <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+    <div class="rk-ctl"><div class="rk-seg">${[['t', '누적'], ['m', '이번 달']].map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="rk-me"><div class="rk-big">${P.rank}<small>위</small></div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div>
+      <div class="rk-sub">${mode === 'm' ? '이번 달' : '누적'} <b>${P.v.toLocaleString()}대</b> · 상위 ${top}% · 전체 ${P.n.toLocaleString()}곳</div>
+      <div class="rk-sub2">${mode === 'm' ? `누적 ${r.t.toLocaleString()}대` : `이번 달 +${r.m.toLocaleString()}대`} · 어제 +${r.d.toLocaleString()}대
+        ${mv ? ` · 한 달 전보다 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}계단</b>` : ''}</div>
+      ${P.gap ? `<div class="rk-next">🎯 한 계단 위까지 <b>${P.gap.toLocaleString()}대</b></div>` : '<div class="rk-next">👑 1위입니다!</div>'}</div></div>
+    <ol class="rk-list">${html}</ol>
+    <div class="rk-foot"><span>🔒 다른 대리점 이름·수량은 공개되지 않습니다</span></div></div>`;
+}
+function rankMapDialog(done) {
+  const rows = (rankSnap?.rows || []).filter((r) => !rkTest(r.n)).sort((a, b) => b.t - a.t);
+  const names = rows.map((r) => r.n);
+  const suggest = (a) => {
+    const n = rkNorm(a.name); if (!n) return '';
+    return names.find((x) => rkNorm(x) === n) || names.find((x) => rkNorm(x).includes(n) || n.includes(rkNorm(x)) && rkNorm(x).length >= 3) || '';
+  };
+  const opts = (cur) => `<option value="">— 순위표에 없음 —</option>${names.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
+  const list = agencies.slice().sort((a, b) => Number(a.code) - Number(b.code));
+  const w = modal('🏆 순위표 대리점명 ↔ 대리점코드 매핑', `
+    <p class="hint">설치현황 메일의 대리점명이 포털 대리점명과 다른 경우를 맞춰 줍니다. 비슷한 이름은 미리 골라 두었으니 확인 후 저장하세요. 저장한 매핑으로 대리점에게 <b>본인 순위만</b> 보입니다.</p>
+    <div class="rkm-list">${list.map((a) => { const cur = rankMap.get(a.code) || suggest(a), auto = !rankMap.get(a.code) && cur;
+      return `<div class="rkm-row"><span class="rkm-ag"><b>${esc(a.code)}</b> ${esc(a.name)}</span><select name="m_${esc(a.code)}" class="${auto ? 'auto' : ''}">${opts(cur)}</select>${auto ? '<em>추천</em>' : ''}</div>`; }).join('')}</div>`,
+  async (v) => {
+    const up = [], del = [];
+    for (const a of list) { const nm = v['m_' + a.code]; if (nm) up.push({ agency_code: a.code, rank_name: nm, updated_at: new Date().toISOString() }); else if (rankMap.has(a.code)) del.push(a.code); }
+    if (up.length) { const { error } = await sb.from('connect_rank_map').upsert(up, { onConflict: 'agency_code' }); if (error) throw error; }
+    if (del.length) { const { error } = await sb.from('connect_rank_map').delete().in('agency_code', del); if (error) throw error; }
+    rankMap = new Map(up.map((x) => [x.agency_code, x.rank_name]));
+    toast(`${up.length}곳 매핑을 저장했습니다.`); done();
+  }, '저장', true);
+  return w;
+}
+
 function rankCard(snap) {
   if (!snap) return `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3></div>
     <p class="rk-empty">아직 순위 데이터가 없습니다.</p><button class="btn small" data-rkpaste>설치 현황 붙여넣기</button></div>`;
   const mode = st.rkMode || 't', view = st.rkView || 'hq';
   const list = rkRank(snap.rows, mode);
   const opts = agencies.slice().sort((a, b) => String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }));
-  const found = (code) => { const a = agencies.find((x) => x.code === code); return a ? list.findIndex((r) => rkNorm(r.n) === rkNorm(a.name)) : -1; };
+  const rkNameOf = (code) => { const m = rankMap.get(code); if (m) return m; const a = agencies.find((x) => x.code === code); return a ? (list.find((r) => rkNorm(r.n) === rkNorm(a.name)) || {}).n : null; };
+  const found = (code) => { const nm = rkNameOf(code); return nm ? list.findIndex((r) => r.n === nm) : -1; };
   if (!st.rkAg || found(st.rkAg) < 0) st.rkAg = (opts.find((a) => found(a.code) >= 0) || opts[0] || {}).code;
   const ag = agencies.find((x) => x.code === st.rkAg), mi = found(st.rkAg), me = list[mi];
   const n = list.length, d = snap.base_date.slice(5).replace('-', '.');
@@ -2245,7 +2299,7 @@ function rankCard(snap) {
   const viewSeg = `<div class="rk-seg rk-view">${[['hq', '본사 보기'], ['ag', '대리점 미리보기']].map(([k, l]) => `<button type="button" data-rkv="${k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const modeSeg = `<div class="rk-seg">${[['t', '누적'], ['m', '이번 달']].map(([k, l]) => `<button type="button" data-rk="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (view === 'hq') {   // 본사: 이름·수량 모두 공개, 우리 포털 대리점은 코드 표시
-    const codeOf = new Map(agencies.map((a) => [rkNorm(a.name), a.code]));
+    const codeOf = new Map(agencies.map((a) => [rkNorm(rkNameOf(a.code) || a.name), a.code]));
     const ours = list.filter((r) => codeOf.has(rkNorm(r.n)));
     const q = rkNorm(st.rkQ || '');
     const qc = String(st.rkQ || '').trim().toLowerCase();
@@ -2258,7 +2312,7 @@ function rankCard(snap) {
       <input type="search" class="rk-q" placeholder="🔍 대리점명·코드 찾기" value="${esc(st.rkQ || '')}">
       <p class="rk-ours">우리 포털 대리점 <b>${ours.length}곳</b>${ours[0] ? ` · 최고 <b>${ours[0].rank}위</b> ${esc(ours[0].n)}` : ''} <span class="muted">(코드 표시)</span></p>
       <ol class="rk-list hq${st.rkAll || q ? ' all' : ''}">${rowsHq || '<li class="rk-gap">찾는 대리점이 없습니다</li>'}</ol>
-      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : `전체 ${n.toLocaleString()}곳 보기`}</button><span>🔒 총관리자만 보임</span><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
+      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : `전체 ${n.toLocaleString()}곳 보기`}</button><button type="button" class="link" data-rkmap>코드 매핑 (${agencies.filter((a) => found(a.code) >= 0).length}/${agencies.length})</button><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
   }
   return `<div class="card rk">
     <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
@@ -2269,7 +2323,7 @@ function rankCard(snap) {
       <div class="rk-sub2">${mode === 'm' ? `누적 ${me.t.toLocaleString()}대` : `이번 달 +${me.m.toLocaleString()}대`} · 어제 +${me.d.toLocaleString()}대</div></div></div>`
       : `<p class="rk-empty">설치 현황에서 '${esc(ag?.name || '')}'을(를) 찾지 못했습니다. 대리점명이 다르게 적혀 있을 수 있습니다.</p>`}
     <ol class="rk-list">${html}</ol>
-    <div class="rk-foot"><span>🔒 대리점에게는 본인 것만 보임 · 지금은 총관리자만</span><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
+    <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
 }
 function bindRank(root) {
   const box = root.querySelector('#rkBox'); if (!box) return;
@@ -2280,6 +2334,8 @@ function bindRank(root) {
   const q = box.querySelector('.rk-q');
   if (q) q.oninput = () => { st.rkQ = q.value; const pos = q.selectionStart; redraw(); const q2 = box.querySelector('.rk-q'); q2.focus(); q2.setSelectionRange(pos, pos); };
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
+  box.querySelectorAll('[data-rkmode]').forEach((b) => b.onclick = () => { st.rkMode = b.dataset.rkmode; box.innerHTML = myRankCard(myRank); bindRank(root); });
+  box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
   box.querySelectorAll('[data-rkpaste]').forEach((b) => b.onclick = () => modal('🏆 커넥트 설치 현황 갱신',
     `<p class="hint">매일 받는 <b>[KICC] 밴대리점 설치현황</b> 메일 내용을 처음부터 끝까지 복사해 그대로 붙여넣으세요. '누적설치 전체' 표를 읽어 기준일별로 저장합니다(같은 날짜는 덮어씀).</p>
      <label class="field"><textarea name="raw" rows="10" required placeholder="[KICC] 밴대리점 설치현황 2026-11-27 …"></textarea></label>`,
@@ -2306,6 +2362,11 @@ async function viewHome(main, { pendingCnt }) {
   if (isSuper()) {
     const { data: rk, error: rke } = await sb.from('connect_ranks').select('base_date,rows,total,uploaded_by,uploaded_at').order('base_date', { ascending: false }).limit(1).maybeSingle();
     rkOn = !rke; rankSnap = rk || null;
+    const { data: mp } = await sb.from('connect_rank_map').select('agency_code,rank_name');
+    rankMap = new Map((mp || []).map((x) => [x.agency_code, x.rank_name]));
+  } else if (!isProspect() && me.agency_code) {
+    const { data: myRk, error: mre } = await sb.rpc('my_connect_rank');
+    if (!mre && myRk?.found) { rkOn = true; myRank = myRk; }
   }
   const [pins, recent, pages, cats, mine] = await Promise.all([
     sb.from('notices').select('id,title,body,created_at,pinned,pin_until').eq('pinned', true).order('created_at', { ascending: false }).limit(10),
@@ -2382,7 +2443,7 @@ async function viewHome(main, { pendingCnt }) {
     ${P || rkOn ? `<div class="h-polrow${rkOn ? ' two' : ''}">
     ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>📣 ${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
       <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>✏️ 편집</button>' : ''}<button class="link" data-polopen>💰 수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
-    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${rankCard(rankSnap)}</section>` : ''}</div>` : ''}
+    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isSuper() ? rankCard(rankSnap) : myRankCard(myRank)}</section>` : ''}</div>` : ''}
 
     ${isOwner() && ownerPending && menuOn('myagency') ? `<button class="h-alert" data-go="myagency"><span class="t">👥 직원 가입 신청 <b>${ownerPending}건</b>이 승인을 기다리고 있습니다</span><span class="go">확인하기 ›</span></button>` : ''}
     ${pins.data.length && menuOn('notices') ? `<section class="h-pins">${pins.data.map((n) => `<article class="h-pin" data-notice="${n.id}">

@@ -1285,3 +1285,15 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
   .doc-ag, .doc-seen { width: auto; }
   .sd-q { display: block; overflow-x: auto; }
 }
+
+/* 대리점용 순위 · 매핑 */
+.rk-next { margin-top: 6px; font-size: 13px; color: #3a4556; background: #f3f7ff; border-radius: 8px; padding: 5px 9px; display: inline-block; }
+.rk-sub2 b.up { color: #1d7a3e; } .rk-sub2 b.down { color: #b42318; }
+.rkm-list { max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.rkm-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid #f0f2f6; }
+.rkm-row:first-child { border-top: 0; }
+.rkm-ag { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rkm-row select { flex: 1; min-width: 0; max-width: 260px; font-size: 13px; padding: 5px; border: 1px solid var(--line); border-radius: 7px; }
+.rkm-row select.auto { border-color: #f5b300; background: #fffbea; }
+.rkm-row em { font-style: normal; font-size: 11px; font-weight: 700; color: #b07d00; }
+@media (max-width: 760px) { .rkm-row { flex-wrap: wrap; } .rkm-row select { max-width: none; flex-basis: 100%; } }
