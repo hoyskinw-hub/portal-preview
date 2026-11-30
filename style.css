@@ -1357,3 +1357,5 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .rkm-row.s-auto input { border-color: #f5b300; background: #fffbea; }
 .rkm-row.s-dup { background: #fafafa; }
 @media (max-width: 760px) { .rkm-row input { max-width: none; flex-basis: 100%; } }
+.doc-tt { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.doc-new { flex: none; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .3px; color: #fff; background: #ff5a3c; border-radius: 5px; padding: 2px 6px; }
