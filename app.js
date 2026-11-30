@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=817a2c0';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=2cc5941';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -183,7 +183,7 @@ function renderAuth(mode) {
         <label class="field"><span>대리점 코드 <small class="code-req">(직원은 필수)</small></span><input type="text" name="requested_code" inputmode="numeric"></label>
       </div>
       <div class="row2">
-        <label class="field"><span>담당자명</span><input type="text" name="contact_name" required></label>
+        <label class="field"><span class="nm-lbl">직원명 <small>(본인 이름)</small></span><input type="text" name="contact_name" required autocomplete="off" placeholder="가입하는 분의 실명"></label>
         <label class="field"><span>연락처</span><input type="tel" name="phone"></label>
       </div>
       <label class="field"><span>이메일 (아이디)</span><input type="email" name="email" required autocomplete="email"></label>
@@ -210,6 +210,7 @@ function renderAuth(mode) {
     app.querySelector('.seg-hint').textContent = r === 'owner' ? '대표자는 본사 담당자가 확인 후 승인합니다.'
       : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 본사 승인 후 개설 서류를 작성합니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
     app.querySelector('.code-req').textContent = r === 'staff' ? '(직원은 필수)' : r === 'prospect' ? '(없으면 비움)' : '(아시면)';
+    app.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
   });
   const f = app.querySelector('#f'); if (!f) return;
   if (mode === 'login' && safeLS.get(SAVED_ID_KEY)) setTimeout(() => f.password?.focus(), 0);
@@ -360,7 +361,7 @@ async function render() {
     <header class="top"><div class="top-in">
       <div class="brand">${esc(cfg.SITE_TITLE)}<small>${esc(cfg.SITE_SUBTITLE || '')}</small></div>
       ${isProspect() ? '<div class="grow"></div>' : `<form class="gsearch" id="gs"><input type="search" name="q" placeholder="전체 검색 (공지·자료실·게시판)" value="${esc(st.tab === 'search' ? st.gq : '')}"></form>`}
-      <div class="who"><span>${whoName}</span><button class="btn small" id="logout">로그아웃</button></div>
+      <div class="who"><button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
     </div>
     <nav class="tabs">${tabs.map(([k, l, c]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
       ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}">🛠 <span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
@@ -380,6 +381,14 @@ async function render() {
     })() : ''}`;
   app.classList.toggle('agency-ui', !isAdmin());
   app.querySelector('#logout').onclick = logout;
+  app.querySelector('#myInfo').onclick = () => modal('내 정보', `<p class="hint">화면 인사말과 문의·계약 기록에 표시되는 이름입니다.</p>
+    <label class="field"><span>${isAdmin() ? '이름' : me.agency_role === 'owner' ? '대표자명' : '직원명'}</span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(me.contact_name || '')}"></label>
+    <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(me.phone || '')}"></label>
+    <p class="hint">아이디(이메일): ${esc(me.email || '')}</p>`, async (v) => {
+    const { error } = await sb.rpc('update_my_profile', { p_name: v.name.trim(), p_phone: v.phone.trim() });
+    if (error) throw (/function|update_my_profile/i.test(error.message) ? new Error('이름 수정 기능을 쓰려면 데이터베이스 변경(v23)이 필요합니다. 본사에 문의해 주세요.') : error);
+    Object.assign(me, { contact_name: v.name.trim(), phone: v.phone.trim() }); toast('저장했습니다.'); render();
+  });
   if (app.querySelector('#gs')) app.querySelector('#gs').onsubmit = (e) => {
     e.preventDefault(); const q = cleanQ(e.target.q.value); if (!q) return;
     resetView(); st.tab = 'search'; st.gq = q; render();
@@ -1017,7 +1026,7 @@ async function viewUsers(main) {
   const roleSel = (r) => `<select class="rl"><option value="staff" ${r !== 'owner' && r !== 'manager' ? 'selected' : ''}>직원</option><option value="owner" ${r === 'owner' ? 'selected' : ''}>대표자</option>${isSuper() ? `<option value="prospect" ${r === 'prospect' ? 'selected' : ''}>신규 대리점</option><option value="manager" ${r === 'manager' ? 'selected' : ''}>본사 담당자</option>` : ''}</select>`;
   const managers = users.filter((u) => u.role === 'manager' && u.status === 'approved');
   const prospects = users.filter((u) => u.role === 'prospect' && u.status === 'approved');
-  const who = (u) => `<b>${esc(u.contact_name || '-')}</b><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>`;
+  const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>`;
   main.innerHTML = `
     <div class="bar"><h2>가입 승인</h2></div>
     <div class="card"><table class="tbl"><thead><tr><th>신청자</th><th>적어낸 대리점</th><th>연결할 대리점</th><th>구분</th><th></th></tr></thead><tbody>
@@ -1042,6 +1051,7 @@ async function viewUsers(main) {
     ${rejected.length ? `<h3 class="section-title">거절·중지 (${rejected.length})</h3><div class="card"><table class="tbl"><tbody>
       ${rejected.map((u) => `<tr data-u="${u.id}"><td>${who(u)}</td><td>${esc(u.requested_name || '')}</td><td><select class="ag">${opts(u.agency_code || guess(u))}</select></td><td>${roleSel(u.agency_role)}</td>
         <td style="text-align:right"><button class="btn small" data-act="approve">다시 승인</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  bindNameEdit(main, users);
   main.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr'); const id = tr.dataset.u; const code = tr.querySelector('.ag')?.value;
     const act = b.dataset.act;
@@ -1183,7 +1193,7 @@ async function viewAgencies(main) {
     return `<button type="button" class="ag-users" data-users="${esc(a.code)}" aria-expanded="${st.agOpen === a.code}">${l.length}명 <small>(대표 ${own} · 직원 ${l.length - own})</small> <span class="ag-caret">${st.agOpen === a.code ? '▴' : '▾'}</span></button>${own ? '' : '<span class="ct-st red ag-noown">대표 없음</span>'}`;
   };
   const userRows = (a) => `<tr class="ag-urow" ${st.agOpen === a.code ? '' : 'hidden'}><td></td><td colspan="4"><table class="ag-utbl"><thead><tr><th>이름</th><th>아이디 (이메일)</th><th>연락처</th><th>가입일</th><th>구분</th><th></th></tr></thead><tbody>
-      ${(byAg[a.code] || []).map((u) => `<tr data-u="${u.id}"><td><b>${esc(u.contact_name || '-')}</b></td><td class="ag-mail">${esc(u.email)}</td><td>${esc(u.phone || '-')}</td><td>${fmt(u.created_at).slice(0, 10)}</td>
+      ${(byAg[a.code] || []).map((u) => `<tr data-u="${u.id}"><td><b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button></td><td class="ag-mail">${esc(u.email)}</td><td>${esc(u.phone || '-')}</td><td>${fmt(u.created_at).slice(0, 10)}</td>
         <td><select class="ag-role"><option value="owner" ${u.agency_role === 'owner' ? 'selected' : ''}>대표</option><option value="staff" ${u.agency_role !== 'owner' ? 'selected' : ''}>직원</option></select></td>
         <td style="text-align:right"><button class="btn small" data-urole="${u.id}" disabled>변경</button></td></tr>`).join('')}</tbody></table>
       <p class="hint">대표는 계약·대리점 정보·직원 승인 메뉴를 쓰고, 전자계약에 날인할 수 있습니다. 직원은 공지·자료실·게시판만 씁니다.</p></td></tr>`;
@@ -1197,6 +1207,7 @@ async function viewAgencies(main) {
       ${agencies.map((a) => `<tr data-c="${esc(a.code)}"><td>${esc(a.code)}</td><td><input type="text" class="nm" value="${esc(a.name)}"></td><td>${mgrSel(a)}</td><td>${userCell(a)}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn small" data-act="save">저장</button> <button class="btn small danger" data-act="del">삭제</button></td></tr>${userRows(a)}`).join('')}
     </tbody></table></div>`;
+  bindNameEdit(main, users || []);
   main.querySelectorAll('[data-users]').forEach((b) => b.onclick = () => {
     const open = st.agOpen !== b.dataset.users; st.agOpen = open ? b.dataset.users : null;
     main.querySelectorAll('.ag-urow').forEach((r) => { r.hidden = true; });
@@ -1372,6 +1383,20 @@ function showLoginBrief(items, go, ctx = {}) {
     };
   });
   setTimeout(() => wrap.querySelector('[data-x]')?.focus(), 0);
+}
+
+// 본사: 사용자 이름·연락처 고치기 (가입 승인·대리점 관리)
+function bindNameEdit(root, users) {
+  root.querySelectorAll('[data-ename]').forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const u = users.find((x) => x.id === b.dataset.ename); if (!u) return;
+    modal('이름·연락처 수정', `<p class="hint">${esc(u.email)}</p>
+      <label class="field"><span>이름 <small>(대표자·직원 본인 실명)</small></span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(u.contact_name || '')}"></label>
+      <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(u.phone || '')}"></label>`, async (v) => {
+      const { error } = await sb.from('profiles').update({ contact_name: v.name.trim(), phone: v.phone.trim() }).eq('id', u.id);
+      if (error) throw error; toast('저장했습니다.'); render();
+    });
+  });
 }
 
 function modal(title, bodyHtml, onSubmit, submitLabel = '저장', wide = false) {
@@ -3232,7 +3257,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=817a2c0'), import('./docfill.js?v=817a2c0'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=2cc5941'), import('./docfill.js?v=2cc5941'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3383,7 +3408,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=817a2c0')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=2cc5941')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4044,7 +4069,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=817a2c0');
+  const V = await import('./viewer.js?v=2cc5941');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4186,7 +4211,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=817a2c0');
+    const V = await import('./viewer.js?v=2cc5941');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

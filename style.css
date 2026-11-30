@@ -1422,3 +1422,9 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .mn-bitem .seg button[data-bv="0"].on { background: #c2410c; }
 .mn-bitem .seg button[data-bv="1"].on { background: #1d4ed8; }
 .mn-bitem .seg { gap: 0; }
+
+/* 상단 이름 = 내 정보 버튼 */
+.who-me { border: 0; background: none; padding: 4px 6px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.who-me:hover { background: #f1f4f9; }
+.link.ename { font-size: 12px; padding: 0 2px; opacity: .6; }
+.link.ename:hover { opacity: 1; }
