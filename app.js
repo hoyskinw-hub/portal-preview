@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=1e3bb2d';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3e476ff';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -29,7 +29,7 @@ let menuOff = new Set();  // 대리점: 본사가 꺼 둔 메뉴 (agency_menus)
 const MENU_DEFS = [['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의'], ['contracts', '전자계약', '대표자만'], ['myagency', '우리 대리점', '대표자만']];
 const menuOn = (k) => isAdmin() || !menuOff.has(k);
 const ST0 = { tab: 'home', agency: null, filter: 'all', postId: null, compose: false,
-             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null, nvTab: 'feature', nvQ: '', nvCat: '전체', nvOpen: null };
+             q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', libProd: null, ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null, nvTab: 'feature', nvQ: '', nvCat: '전체', nvOpen: null };
 const st = { ...ST0 };
 // 로그인/로그아웃 때 보던 화면을 모두 지우고 첫 화면(공지사항)부터
 function resetAll() { Object.assign(st, ST0); booted = false; me = null; libOpen.clear(); window.scrollTo(0, 0); }
@@ -265,7 +265,7 @@ function resetView() {
 }
 
 // ---------------- 브라우저 뒤로가기: 사이트 안에서 이전 화면으로 ----------------
-const NAV_KEYS = ['tab', 'agency', 'filter', 'postId', 'compose', 'q', 'obId', 'obEdit', 'obFilter', 'faqCat', 'noticeId', 'noticeEdit', 'libCat', 'libPage', 'libEdit', 'ctId', 'ctEdit', 'isQ', 'isCat'];
+const NAV_KEYS = ['tab', 'agency', 'filter', 'postId', 'compose', 'q', 'obId', 'obEdit', 'obFilter', 'faqCat', 'noticeId', 'noticeEdit', 'libCat', 'libPage', 'libEdit', 'libProd', 'ctId', 'ctEdit', 'isQ', 'isCat'];
 const navSnap = () => JSON.stringify(NAV_KEYS.map((k) => st[k] ?? null));
 let navFromPop = false;
 function syncHistory() {
@@ -387,7 +387,7 @@ async function render() {
   // 상단 메뉴를 누르면 그 메뉴의 첫 화면으로 (보던 글·분류·검색·필터 초기화)
   const goTab = (t) => {
     resetView();
-    Object.assign(st, { tab: t, q: '', filter: 'all', libCat: null, libPage: null, libQ: '', faqCat: '전체', faqQ: '', faqOpen: null });
+    Object.assign(st, { tab: t, q: '', filter: 'all', libCat: null, libPage: null, libQ: '', libProd: null, faqCat: '전체', faqQ: '', faqOpen: null });
     window.scrollTo(0, 0); render();
   };
   app.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { st.hqOpen = false; goTab(b.dataset.tab); });
@@ -1395,7 +1395,7 @@ async function hydrateThumbs(root) {
     } catch (e) { console.warn('썸네일 실패', e); }
   }
 }
-async function openPreview(path, name) {
+async function openPreview(path, name, page = 0) {
   const box = document.createElement('div');
   box.className = 'lightbox';
   box.innerHTML = `<div class="lb-top"><span class="lb-name">${esc(name)}</span><span class="grow"></span>
@@ -1419,8 +1419,9 @@ async function openPreview(path, name) {
     if (IMG_EXT.test(name)) {
       body.innerHTML = `<img class="lb-img" src="${esc(url)}" alt="${esc(name)}">`;
     } else if (PDF_EXT.test(name)) {
-      body.innerHTML = `<iframe class="lb-pdf" src="${esc(url)}" title="${esc(name)}"></iframe>
-        <a class="lb-open" href="${esc(url)}" target="_blank" rel="noopener">화면에 안 보이면 새 창에서 열기 ↗</a>`;
+      const purl = page > 1 ? `${url}#page=${page}` : url;
+      body.innerHTML = `<iframe class="lb-pdf" src="${esc(purl)}" title="${esc(name)}"></iframe>
+        <a class="lb-open" href="${esc(purl)}" target="_blank" rel="noopener">화면에 안 보이면 새 창에서 열기 ↗</a>`;
     } else if (XLS_EXT.test(name)) {
       const sheets = await workbookOf(path, name);
       const zoomUi = box.querySelector('.lb-zoom'); zoomUi.hidden = false;
@@ -1573,12 +1574,14 @@ async function viewNoticeEdit(main) {
 // =====================================================================
 const libOpen = new Set();
 async function loadLib() {
-  const [{ data: cats, error: e1 }, { data: pages, error: e2 }] = await Promise.all([
+  const [{ data: cats, error: e1 }, { data: pages, error: e2 }, { data: files }] = await Promise.all([
     sb.from('lib_categories').select('*').order('sort').order('id'),
-    sb.from('lib_pages').select('id,category_id,title,icon,sort,updated_at,created_at,author_name,featured').order('sort').order('id'),
+    sb.from('lib_pages').select('id,category_id,title,icon,sort,updated_at,created_at,author_name,featured,summary,body').order('sort').order('id'),
+    sb.from('common_files').select('page_id,file_name').not('page_id', 'is', null),
   ]);
   if (e1) throw e1; if (e2) throw e2;
-  return { cats, pages };
+  const fileNames = new Map(); (files || []).forEach((f) => { if (!fileNames.has(f.page_id)) fileNames.set(f.page_id, []); fileNames.get(f.page_id).push(f.file_name); });
+  return { cats, pages, fileNames };
 }
 const catChildren = (cats, pid) => cats.filter((c) => (c.parent_id ?? null) === (pid ?? null));
 function catPath(cats, id) {
@@ -1592,6 +1595,128 @@ function catPageCount(cats, pages, id) {
   return pages.filter((p) => p.category_id === id).length + catChildren(cats, id).reduce((s, c) => s + catPageCount(cats, pages, c.id), 0);
 }
 
+// ---------- 자료실 검색 (띄어쓰기 무시 · 같은 뜻 묶음 · 첨부 PDF/이미지 내용까지) ----------
+// 같은 뜻으로 쓰이는 말 묶음 (검색어가 묶음에 들어 있으면 묶음 전체로 찾음)
+const LIB_SYN = [
+  ['이지오더', 'easyorder', '이지오더플러스', '테이블오더', '전자메뉴판', '태블릿오더'],
+  ['이지포스에어', 'easyposair', '에어', 'air'],
+  ['플레이스플러스', 'placeplus', 'place+', '플레이스+', '플플'],
+  ['커넥트', 'npayconnect', 'connect', '네이버커넥트', '엔페이커넥트', 'npay'],
+  ['이지qr', 'easyqr', '네이버qr', '큐알', 'qr'],
+  ['이지포스', 'easypos', '포스', 'pos'],
+  ['키오스크', 'kiosk', '무인'], ['주방프린터', '주방', '프린터', 'kds'], ['무선', '와이파이', 'wifi'],
+  ['복수사업자', '다중사업자', '두사업자', '사업자여러'],
+  ['빵스캐너', '빵', '베이커리', '상품인식', 'imu', '아임유', '스캐너'],
+  ['매뉴얼', '가이드', '설명서', '사용법', '설정방법'], ['설치', '세팅', '셋팅', '초기설정'],
+  ['프로모션', '이벤트', '인센티브', '지원금', '정책', '할인'], ['양식', '서식', '신청서', '의뢰서'], ['이관', '코드이관'],
+  ['asp', '관리자웹', 'smarteasypos'], ['연동', '연결'],
+];
+const LIB_SYN_ALL = new Set(LIB_SYN.flat());
+function libTerms(q) {
+  const ws = cleanQ(q).split(/\s+/).filter(Boolean), joined = isNorm(ws.join(''));
+  // '이지 오더', '주방 프린터'처럼 띄어 쓴 한 낱말은 하나로
+  return (ws.length > 1 && LIB_SYN_ALL.has(joined) ? [joined] : ws).map((w) => {
+    const n = isNorm(w);
+    // 묶음 낱말과 충분히 겹칠 때만 같은 뜻으로 봄 ('서브포스'가 '포스' 묶음으로 퍼지지 않게)
+    const hitLen = (g) => Math.max(0, ...g.filter((x) => n.includes(x) || (x.length > 1 && n.length > 1 && x.includes(n))).map((x) => Math.min(x.length, n.length)));
+    const need = Math.max(2, Math.ceil(n.length * 0.6));
+    const grp = LIB_SYN.map((g) => [g, hitLen(g)]).filter(([, l]) => l >= need || (l > 0 && l === n.length)).sort((a, b) => b[1] - a[1])[0]?.[0];
+    return { w: n, syn: grp ? grp.filter((x) => x !== n) : [] };
+  }).filter((t) => t.w);
+}
+// 첨부파일 내용 색인 (GitHub Actions가 만든 common/lib-index.json — 3시간마다·업로드 후 갱신)
+let libIdx = null, libIdxAt = 0;
+async function loadLibIndex() {
+  if (libIdx && Date.now() - libIdxAt < 10 * 60 * 1000) return libIdx;
+  try {
+    const { data: su, error } = await sb.storage.from(BUCKET).createSignedUrl('common/lib-index.json', 60);
+    if (error) throw error;
+    const r = await fetch(`${su.signedUrl}&t=${Date.now()}`, { cache: 'no-store' });
+    const j = r.ok ? await r.json() : { files: [] };
+    j.files.forEach((f) => { f.norm = f.pages.map((t) => isNorm(t)); });
+    libIdx = j; libIdxAt = Date.now();
+  } catch { libIdx = { files: [] }; }
+  return libIdx;
+}
+// 원문에서 찾은 말 주변 글 (띄어쓰기가 달라도 찾음)
+function libSnippet(text, words) {
+  for (const w of words) {
+    const re = new RegExp([...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s·.,/()\\-_]*'), 'i');
+    const m = re.exec(text); if (!m) continue;
+    const s = Math.max(0, m.index - 40), e = Math.min(text.length, m.index + m[0].length + 60);
+    const one = (t) => esc(t.replace(/\s+/g, ' '));
+    return `${s > 0 ? '…' : ''}${one(text.slice(s, m.index))}<mark>${one(m[0])}</mark>${one(text.slice(m.index + m[0].length, e))}${e < text.length ? '…' : ''}`;
+  }
+  return '';
+}
+// 페이지마다 점수: 제목 > 요약 > 본문·첨부파일명 > 첨부 내용. 검색어가 모두 맞는 것 우선
+function libFind(lib, idx, q) {
+  const terms = libTerms(q); if (!terms.length) return { terms, rows: [] };
+  const byPage = new Map(); (idx?.files || []).forEach((f) => { if (!byPage.has(f.page_id)) byPage.set(f.page_id, []); byPage.get(f.page_id).push(f); });
+  const rows = [];
+  for (const p of lib.pages) {
+    const T = isNorm(p.title), S = isNorm(p.summary), B = isNorm(p.body), F = isNorm((lib.fileNames?.get(p.id) || []).join(' '));
+    const docs = byPage.get(p.id) || [];
+    let tot = 0, hit = 0; const docHits = [];
+    for (const t of terms) {
+      const vars = [t.w, ...t.syn.filter((x) => x.length >= 2)], longVars = [t.w, ...t.syn.filter((x) => x.length >= 3)];
+      const has = (s) => vars.some((v) => s.includes(v));
+      let sc = T.includes(t.w) ? 10 : S.includes(t.w) ? 8 : (B.includes(t.w) || F.includes(t.w)) ? 6 : has(T + S) ? 5 : has(B + F) ? 4 : 0;
+      const num = /^\d+$/.test(t.w) ? new RegExp(`(?<!\\d)${t.w}(?!\\d)`) : null;   // 숫자는 띄어쓰기 무시하면 엉뚱한 숫자와 붙으므로 원문에서 찾음
+      for (const d of docs) d.norm.forEach((n, i) => { if (num ? num.test(d.pages[i]) : (longVars.some((v) => n.includes(v)) || (t.w.length >= 2 && n.includes(t.w)))) docHits.push({ d, i, t }); });
+      if (!sc && docHits.some((h) => h.t === t)) sc = 3;
+      if (!sc && t.w.length >= 3) { const bg = bigrams(t.w), have = bigrams(T + S); let m = 0; bg.forEach((b) => { if (have.has(b)) m++; }); if (bg.size && m / bg.size >= 0.67) sc = 2; }
+      if (sc) hit++; tot += sc;
+    }
+    if (!hit) continue;
+    // 첨부 내용에서 찾은 쪽 (검색어가 많이 맞는 쪽 먼저, 최대 3개)
+    const pageKey = new Map();
+    docHits.forEach((h) => { const k = `${h.d.path}#${h.i}`; const o = pageKey.get(k) || { d: h.d, i: h.i, ts: new Set() }; o.ts.add(h.t); pageKey.set(k, o); });
+    const spots = [...pageKey.values()].sort((a, b) => b.ts.size - a.ts.size || a.i - b.i).slice(0, 3).map((o) => {
+      const words = [...o.ts].flatMap((t) => [t.w, ...t.syn.filter((x) => x.length >= 3)]);
+      return { path: o.d.path, name: o.d.name, page: o.i + 1, multi: o.d.pages.length > 1, snip: libSnippet(o.d.pages[o.i], words) };
+    });
+    rows.push({ p, s: tot * (hit / terms.length), full: hit === terms.length, spots, more: Math.max(0, pageKey.size - 3) });
+  }
+  rows.sort((a, b) => (b.full - a.full) || (b.s - a.s));
+  const full = rows.filter((r) => r.full);
+  return { terms, rows: full.length ? full : rows, partial: !full.length && rows.length > 0 };
+}
+
+// ---------- 제품별 모아 보기 (제목·요약의 낱말로 자동 분류) ----------
+const LIB_PRODUCTS = [
+  { k: 'connect', n: '네이버 커넥트', i: 'N', kw: ['커넥트', 'npayconnect', 'connect'] },
+  { k: 'qr', n: '이지QR', i: '📱', kw: ['이지qr', '네이버qr', 'easyqr'] },
+  { k: 'place', n: '플레이스 플러스', i: '📍', kw: ['플레이스플러스', '플레이스+', 'place+'] },
+  { k: 'order', n: '이지오더+', i: '🧾', kw: ['이지오더', 'easyorder', '테이블오더'] },
+  { k: 'pos', n: '이지포스', i: '🖥️', kw: ['이지포스', 'easypos', 'asp'], not: ['air', '에어'] },
+  { k: 'air', n: '이지포스 에어', i: '🪶', kw: ['이지포스에어', 'easyposair', '에어'] },
+];
+const libProdOf = (p) => { const s = isNorm(`${p.title} ${p.summary}`); return LIB_PRODUCTS.filter((x) => x.kw.some((k) => s.includes(k)) && !(x.not || []).some((k) => s.includes(k))).map((x) => x.k); };
+function libProdChips(lib, cur) {
+  const chips = LIB_PRODUCTS.map((x) => ({ x, n: lib.pages.filter((p) => libProdOf(p).includes(x.k)).length })).filter((c) => c.n);
+  return chips.length ? `<div class="lib-prods">${chips.map(({ x, n }) => `<button type="button" class="chip prod ${cur === x.k ? 'on' : ''}" data-prod="${x.k}">${x.i === 'N' ? '<span class="nv-dot sm">N</span>' : x.i} ${esc(x.n)} <small>${n}</small></button>`).join('')}</div>` : '';
+}
+function bindProdChips(el) {
+  el.querySelectorAll('[data-prod]').forEach((b) => b.onclick = () => { Object.assign(st, { libProd: st.libProd === b.dataset.prod ? null : b.dataset.prod, libCat: null, libPage: null, libQ: '' }); render(); });
+}
+function libProdView(el, lib) {
+  const x = LIB_PRODUCTS.find((v) => v.k === st.libProd);
+  if (!x) { st.libProd = null; return libHomeView(el, lib); }
+  const pages = lib.pages.filter((p) => libProdOf(p).includes(x.k));
+  const groups = catChildren(lib.cats, null).map((c) => {
+    const ids = new Set([c.id]); const add = (id) => catChildren(lib.cats, id).forEach((k) => { ids.add(k.id); add(k.id); }); add(c.id);
+    return { c, ps: pages.filter((p) => ids.has(p.category_id)).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)) };
+  }).filter((g) => g.ps.length);
+  el.innerHTML = `<div class="crumbs"><a href="#" data-crumb="">자료실</a> › <span>제품별</span></div>
+    <div class="lib-head"><h2>${x.i === 'N' ? '<span class="nv-dot">N</span>' : x.i} ${esc(x.n)} 자료 모아 보기</h2><p class="muted">매뉴얼·소개·프로모션을 한 화면에 모았습니다.</p></div>
+    ${libProdChips(lib, x.k)}
+    ${x.k === 'connect' ? '<div class="nv-banner" id="nvGo"><span class="nv-logo">N</span><div><b>네이버 커넥트 기능·업데이트</b><span>커넥트 기능 검색과 버전별 업데이트 내역</span></div><em>바로 가기 ›</em></div>' : ''}
+    ${groups.map((g) => `<h3 class="section-title">${esc(g.c.name)} <span class="muted">${g.ps.length}</span></h3>${pageCards(g.ps)}<div style="height:14px"></div>`).join('') || '<div class="card empty">자료가 없습니다.</div>'}`;
+  bindCrumbs(el); bindPageCards(el); bindProdChips(el);
+  const nv = el.querySelector('#nvGo'); if (nv) nv.onclick = () => { Object.assign(st, { libCat: 'naver', libProd: null }); render(); };
+}
+
 async function viewLibrary(main) {
   const lib = await loadLib();
   if (st.libEdit) return viewLibEdit(main, lib);
@@ -1600,10 +1725,10 @@ async function viewLibrary(main) {
   catPath(lib.cats, cur).forEach((c) => libOpen.add(c.id));
 
   main.innerHTML = `<div class="lib">
-    <aside class="lib-side card ${st.libPage || st.libCat || st.libQ ? 'collapsed' : ''}" id="lside">
+    <aside class="lib-side card ${st.libPage || st.libCat || st.libQ || st.libProd ? 'collapsed' : ''}" id="lside">
       <button type="button" class="lib-toggle" id="ltog">📂 분류 보기</button>
-      <form class="lib-search" id="ls"><input type="search" name="q" placeholder="자료실 검색" value="${esc(st.libQ)}"></form>
-      <div class="lib-home ${!st.libCat && !st.libPage && !st.libQ ? 'on' : ''}" id="lhome">자료실 홈</div>
+      <form class="lib-search" id="ls"><input type="search" name="q" placeholder="자료실 검색 (첨부 내용까지)" value="${esc(st.libQ)}"></form>
+      <div class="lib-home ${!st.libCat && !st.libPage && !st.libQ && !st.libProd ? 'on' : ''}" id="lhome">자료실 홈</div>
       <div class="lib-home nv ${st.libCat === 'naver' ? 'on' : ''}" id="lnaver"><span class="nv-dot">N</span>네이버 커넥트 기능·업데이트</div>
       <nav class="lib-tree">${treeHtml(lib, null, 0)}</nav>
       ${isSuper() ? '<button class="btn small block-sm" id="addCat">+ 분류 추가</button>' : ''}
@@ -1612,21 +1737,22 @@ async function viewLibrary(main) {
   const lmain = main.querySelector('#lmain');
   main.querySelector('#ltog').onclick = () => main.querySelector('#lside').classList.toggle('collapsed');
 
-  main.querySelector('#ls').onsubmit = (e) => { e.preventDefault(); st.libQ = cleanQ(e.target.q.value); st.libPage = null; st.libCat = null; render(); };
-  main.querySelector('#lhome').onclick = () => { Object.assign(st, { libCat: null, libPage: null, libQ: '' }); render(); };
-  main.querySelector('#lnaver').onclick = () => { Object.assign(st, { libCat: 'naver', libPage: null, libQ: '' }); render(); };
+  main.querySelector('#ls').onsubmit = (e) => { e.preventDefault(); st.libQ = cleanQ(e.target.q.value); st.libPage = null; st.libCat = null; st.libProd = null; render(); };
+  main.querySelector('#lhome').onclick = () => { Object.assign(st, { libCat: null, libPage: null, libQ: '', libProd: null }); render(); };
+  main.querySelector('#lnaver').onclick = () => { Object.assign(st, { libCat: 'naver', libPage: null, libQ: '', libProd: null }); render(); };
   main.querySelectorAll('[data-tcat]').forEach((el) => el.onclick = (e) => {
     const id = Number(el.dataset.tcat);
     if (e.target.closest('.tw')) { libOpen.has(id) ? libOpen.delete(id) : libOpen.add(id); return render(); }
-    libOpen.add(id); Object.assign(st, { libCat: id, libPage: null, libQ: '' }); render();
+    libOpen.add(id); Object.assign(st, { libCat: id, libPage: null, libQ: '', libProd: null }); render();
   });
-  main.querySelectorAll('[data-tpage]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.tpage), libQ: '' }); render(); });
+  main.querySelectorAll('[data-tpage]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.tpage), libQ: '', libProd: null }); render(); });
   const ac = main.querySelector('#addCat'); if (ac) ac.onclick = () => catDialog(null, null);
 
   if (st.libCat === 'naver') return naverView(lmain);
   if (st.libQ) return libSearchView(lmain, lib);
   if (st.libPage) return libPageView(lmain, lib);
   if (st.libCat) return libCatView(lmain, lib);
+  if (st.libProd) return libProdView(lmain, lib);
   return libHomeView(lmain, lib);
 }
 
@@ -1652,14 +1778,16 @@ function pageCards(pages, cats) {
     <div class="pc-m">${cats ? esc(catPath(cats, p.category_id).map((c) => c.name).join(' › ')) + ' · ' : ''}${fmt(p.updated_at).slice(0, 10)}</div></div>`).join('')}</div>`;
 }
 function bindPageCards(root) {
-  root.querySelectorAll('[data-goto-page]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.gotoPage), libQ: '' }); render(); });
+  root.querySelectorAll('[data-goto-page]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.gotoPage), libQ: '', libProd: null }); render(); });
 }
 
 function libHomeView(el, lib) {
   const tops = catChildren(lib.cats, null);
   const recent = [...lib.pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
   const feat = lib.pages.filter((p) => p.featured);
-  el.innerHTML = `<div class="lib-head"><h2>📚 자료실</h2><p class="muted">분류를 선택하거나 검색해서 자료를 찾으세요.</p></div>
+  el.innerHTML = `<div class="lib-head"><h2>📚 자료실</h2><p class="muted">제품을 고르거나, 분류를 선택하거나, 검색해서 자료를 찾으세요. 검색은 첨부 PDF 안의 내용까지 찾습니다.</p></div>
+    <form class="lib-bigsearch" id="lbs"><input type="search" name="q" placeholder="예) 이지오더 주방프린터, 플레이스플러스 해제, 복수사업자" autocomplete="off"><button class="btn primary">검색</button></form>
+    ${libProdChips(lib, null)}
     <div class="nv-banner" id="nvGo"><span class="nv-logo">N</span><div><b>네이버 커넥트 기능·업데이트</b><span>커넥트에 어떤 기능이 있는지 검색하고, 버전별 업데이트를 확인하세요 · 네이버 안내가 바뀌면 자동 반영</span></div><em>바로 가기 ›</em></div>
     ${feat.length ? `<h3 class="section-title">⭐ 추천 자료</h3>${pageCards(feat, lib.cats)}<div style="height:18px"></div>` : ''}
     <div class="ccards">${tops.map((c, i) => `<div class="ccard" data-goto-cat="${c.id}"><div class="cc-i">${numBadge(i + 1, true)}</div>
@@ -1668,7 +1796,8 @@ function libHomeView(el, lib) {
     ${recent.length ? `<h3 class="section-title">최근 업데이트</h3>${pageCards(recent, lib.cats)}` : ''}`;
   el.querySelectorAll('[data-goto-cat]').forEach((c) => c.onclick = () => { st.libCat = Number(c.dataset.gotoCat); render(); });
   el.querySelector('#nvGo').onclick = () => { st.libCat = 'naver'; render(); };
-  bindPageCards(el);
+  el.querySelector('#lbs').onsubmit = (e) => { e.preventDefault(); const q = cleanQ(e.target.q.value); if (!q) return; Object.assign(st, { libQ: q, libCat: null, libPage: null, libProd: null }); render(); };
+  bindPageCards(el); bindProdChips(el);
   if (isAdmin()) sb.rpc('lib_view_stats', { days: 30 }).then(({ data, error }) => {
     if (error || !data?.length) return;
     const top = data.sort((a, b) => b.agencies - a.agencies || b.views - a.views).slice(0, 5)
@@ -1687,7 +1816,7 @@ function crumbs(lib, catId, extra) {
 }
 function bindCrumbs(el) {
   el.querySelectorAll('[data-crumb]').forEach((a) => a.onclick = (e) => {
-    e.preventDefault(); Object.assign(st, { libCat: a.dataset.crumb ? Number(a.dataset.crumb) : null, libPage: null }); render();
+    e.preventDefault(); Object.assign(st, { libCat: a.dataset.crumb ? Number(a.dataset.crumb) : null, libPage: null, libProd: null }); render();
   });
 }
 
@@ -2080,17 +2209,24 @@ async function viewSettleAdmin(main) {
 
 async function libSearchView(el, lib) {
   const q = st.libQ;
-  const [{ data: pages, error }, { data: fhits }] = await Promise.all([
-    sb.from('lib_pages').select('id,category_id,title,icon,updated_at').or(`title.ilike.%${q}%,body.ilike.%${q}%`).limit(100),
-    sb.from('common_files').select('file_name,page_id').not('page_id', 'is', null).ilike('file_name', `%${q}%`).limit(100),
-  ]);
-  if (error) throw error;
-  const ids = new Set(pages.map((p) => p.id));
-  const extra = (fhits || []).filter((f) => !ids.has(f.page_id)).map((f) => lib.pages.find((p) => p.id === f.page_id)).filter(Boolean);
-  const all = [...pages, ...extra.filter((p, i, a) => a.findIndex((x) => x.id === p.id) === i)];
-  el.innerHTML = `<div class="lib-head"><h2>🔍 "${esc(q)}" 검색 결과 ${all.length}건</h2><p class="muted">페이지 제목·본문·첨부파일명에서 찾았습니다.</p></div>
-    ${all.length ? pageCards(all, lib.cats) : '<div class="card empty">검색 결과가 없습니다.</div>'}`;
-  bindPageCards(el);
+  el.innerHTML = `<div class="lib-head"><h2>🔍 "${esc(q)}" 검색 중…</h2></div>`;
+  const idx = await loadLibIndex();
+  const { terms, rows, partial } = libFind(lib, idx, q);
+  const syn = terms.filter((t) => t.syn.length).map((t) => `${esc(t.w)} → ${t.syn.slice(0, 4).map(esc).join(', ')}`);
+  el.innerHTML = `<div class="lib-head"><h2>🔍 "${esc(q)}" 검색 결과 ${rows.length}건</h2>
+      <p class="muted">제목·설명·본문·첨부파일명과 첨부 PDF·이미지 안의 글자까지 찾았습니다. 띄어쓰기는 무시합니다.${syn.length ? `<br>같은 뜻으로도 찾음: ${syn.join(' / ')}` : ''}</p></div>
+    ${partial ? '<div class="card lib-note">검색어가 모두 들어 있는 자료가 없어, 일부만 맞는 자료를 보여 드립니다.</div>' : ''}
+    ${rows.length ? `<div class="lsr">${rows.map((r) => `<div class="card lsr-row">
+      <div class="lsr-h" data-goto-page="${r.p.id}"><span class="lsr-i">${esc(r.p.icon || '📄')}</span><div><div class="lsr-t">${r.p.featured ? '<span class="star">⭐</span>' : ''}${esc(r.p.title)}</div>
+        <div class="lsr-m">${esc(catPath(lib.cats, r.p.category_id).map((c) => c.name).join(' › '))}${r.p.summary ? ` · ${esc(r.p.summary)}` : ''}</div></div></div>
+      ${r.spots.map((x) => `<button type="button" class="lsr-spot" data-pv="${esc(x.path)}" data-name="${esc(x.name)}" data-pg="${x.page}">
+        <span class="lsr-f">📄 ${esc(x.name)}${x.multi ? ` · <b>${x.page}쪽</b>` : ''}</span><span class="lsr-s">${x.snip || '내용에서 찾음'}</span></button>`).join('')}
+      ${r.more ? `<div class="lsr-more muted">첨부 안에서 ${r.more}곳 더 찾음 — 페이지를 열어 확인하세요</div>` : ''}
+    </div>`).join('')}</div>`
+    : `<div class="card empty">검색 결과가 없습니다.<br><span class="muted">다른 말로 찾아보거나, 아래 제품별 모아 보기를 이용해 보세요.</span></div>${libProdChips(lib, null)}`}
+    ${idx.built ? `<p class="muted small lsr-foot">첨부 내용 색인: ${fmt(idx.built)} 기준 (새로 올린 파일은 최대 3시간 뒤부터 내용 검색에 잡힙니다)</p>` : ''}`;
+  bindPageCards(el); bindProdChips(el);
+  el.querySelectorAll('.lsr-spot').forEach((b) => b.onclick = () => openPreview(b.dataset.pv, b.dataset.name, Number(b.dataset.pg)));
 }
 
 async function viewLibEdit(main, lib) {
@@ -2149,7 +2285,7 @@ async function viewSearch(main) {
   const like = `title.ilike.%${q}%,body.ilike.%${q}%`;
   let n, p, b, fq; await Promise.all([
     sb.from('notices').select('id,title,created_at,pinned,pin_until').or(like).order('created_at', { ascending: false }).limit(30),
-    sb.from('lib_pages').select('id,title,icon,updated_at,category_id').or(like).order('updated_at', { ascending: false }).limit(30),
+    menuOn('library') ? Promise.all([loadLib(), loadLibIndex()]).then(([lib, idx]) => ({ data: libFind(lib, idx, q).rows.slice(0, 30).map((r) => ({ ...r.p, spot: r.spots[0] })) })) : { data: [] },
     sb.from('posts').select('id,title,kind,agency_code,last_activity').or(like).order('last_activity', { ascending: false }).limit(50),
     sb.from('faqs').select('id,question,category').or(`question.ilike.%${q}%,answer.ilike.%${q}%`).limit(30),
   ]).then((r) => { [n, p, b, fq] = r; return r; }).catch((e) => { throw e; });
@@ -2163,7 +2299,7 @@ async function viewSearch(main) {
     ${!menuOn('faq') ? '' : sec('FAQ', fq.data.map((x) => `<div class="item" data-sf="${x.id}"><span class="badge question">FAQ</span>
       <div><div class="t">${esc(x.question)}</div><div class="meta">${esc(x.category)}</div></div><div class="right"></div></div>`))}
     ${!menuOn('library') ? '' : sec('자료실', p.data.map((x) => `<div class="item" data-sp="${x.id}"><span class="badge file">${esc(x.icon)} 자료</span>
-      <div class="t">${esc(x.title)}</div><div class="right">${fmt(x.updated_at).slice(0, 10)}</div></div>`))}
+      <div><div class="t">${esc(x.title)}</div>${x.spot ? `<div class="meta">📄 ${esc(x.spot.name)}${x.spot.multi ? ` ${x.spot.page}쪽` : ''}: ${x.spot.snip}</div>` : ''}</div><div class="right">${fmt(x.updated_at).slice(0, 10)}</div></div>`))}
     ${!menuOn('board') ? '' : sec(isAdmin() ? '대리점 게시판' : '1:1 문의', b.data.map((x) => `<div class="item" data-sb="${x.id}" data-ag="${esc(x.agency_code)}"><span class="badge ${x.kind}">${KIND[x.kind]}</span>
       <div><div class="t">${esc(x.title)}</div>${isAdmin() ? `<div class="meta">${esc(x.agency_code)} · ${esc(agencyName(x.agency_code))}</div>` : ''}</div>
       <div class="right">${fmt(x.last_activity).slice(0, 10)}</div></div>`))}`;
@@ -3041,7 +3177,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=1e3bb2d'), import('./docfill.js?v=1e3bb2d'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=3e476ff'), import('./docfill.js?v=3e476ff'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3192,7 +3328,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=1e3bb2d')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3e476ff')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3385,7 +3521,7 @@ function readInfo(f) {
 function viewInfoEdit(main, app, doc) {
   const d = { ...(doc?.data || {}) };
   if (!doc) Object.assign(d, { agency: app.company_name || '', email: app.email || '', tel: app.phone || '' });
-  main.innerHTML = `<div class="bar"><button class="btn" id="back">← 개설 신청</button><div class="grow"></div><button class="btn primary" id="saveTop">저장</button></div>
+  main.innerHTML = `<div class="bar"><button class="btn" id="back">← 개설 신청</button><div class="grow"></div>${isAdmin() ? '<span class="muted small" style="margin-right:8px">본사에서 대신 수정 · 저장하면 확인 완료로 표시</span>' : ''}<button class="btn primary" id="saveTop">저장</button></div>
     <div class="ob-banner info"><b>대리점 개설 신청서</b>와 같은 순서입니다. <b class="req-mark">*</b> 표시만 채우면 제출할 수 있고, 나머지도 채울수록 신청서가 완성됩니다.
       입력한 내용은 계약서·신고서·서약서에도 자동으로 들어갑니다.</div>
     <form id="infoForm" class="ob-info">${OB_INFO.map((s) => `<section class="card ob-sec"><h3>${esc(s.t)}</h3>${s.hint ? `<p class="hint">${esc(s.hint)}</p>` : ''}
@@ -3414,8 +3550,9 @@ function viewInfoEdit(main, app, doc) {
     if (v.corp_type !== '법인') Object.assign(v, { g_name: '', g_birth: '', g_addr: '', use_seal: false });
     const miss = OB_REQ_F.filter((x) => reqKeys(v).includes(x.k) && !String(v[x.k] ?? '').trim()).map((x) => x.l);
     try {
-      const r = doc ? await sb.from('onboard_docs').update({ data: v }).eq('id', doc.id)
-                    : await sb.from('onboard_docs').insert({ app_id: app.id, doc_key: 'apply', data: v });
+      const hqFix = isAdmin() ? { status: 'ok', revise_note: '' } : {};   // 본사가 직접 고치면 확인 완료로
+      const r = doc ? await sb.from('onboard_docs').update({ data: v, ...hqFix }).eq('id', doc.id)
+                    : await sb.from('onboard_docs').insert({ app_id: app.id, doc_key: 'apply', data: v, ...hqFix });
       if (r.error) throw r.error;
       await sb.from('onboard_apps').update({ company_name: v.agency, biz_no: v.bizno, ceo_name: v.rep, phone: v.tel || v.mobile, email: v.email, address: v.addr }).eq('id', app.id);
       toast(miss.length ? `저장했습니다. 필수 항목 ${miss.length}개가 비어 있습니다: ${miss.slice(0, 4).join(', ')}${miss.length > 4 ? ' 등' : ''}` : '저장했습니다.', !!miss.length);
@@ -3465,17 +3602,24 @@ async function viewOnboard(main) {
   const infoDoc = docs.find((x) => x.doc_key === 'apply');
   if (st.obEdit === 'apply' && editable) return viewInfoEdit(main, app, infoDoc);
   const info = infoDoc?.data || {};
+  if (app.status === 'draft' && app.submitted_at) app._reopened = true;
   const states = types.map((t) => ({ t, ...docState(t, docs, files, info) }));
   const S = Object.fromEntries(states.map((x) => [x.t.key, x]));
   const req = states.filter((x) => x.required);
   const ready = req.filter((x) => x.done).length;
   const canSubmit = editable && ready === req.length;
   const banner = {
-    draft: ['info', '① 기본 정보 입력 → ② 결격사유 확인 → ③ 서류 출력·날인 → ④ 사본 올리기 → ⑤ 원본 우편 발송 순서로 진행한 뒤 <b>제출</b>을 눌러 주세요. 입력한 내용은 자동으로 보관됩니다.'],
+    draft: app._reopened ? ['warn', `<b>수정 중입니다.</b> 고칠 부분을 고친 뒤 아래 <b>[본사에 제출]</b>을 다시 눌러 주세요.${app.hq_note ? `<div class="ob-note">${esc(app.hq_note)}</div>` : ''}`] : ['info', '① 기본 정보 입력 → ② 결격사유 확인 → ③ 서류 출력·날인 → ④ 사본 올리기 → ⑤ 원본 우편 발송 순서로 진행한 뒤 <b>제출</b>을 눌러 주세요. 입력한 내용은 자동으로 보관됩니다.'],
     revise: ['warn', `<b>본사에서 보완을 요청했습니다.</b>${app.hq_note ? `<div class="ob-note">${esc(app.hq_note)}</div>` : ''}표시된 서류를 고친 뒤 다시 제출해 주세요.`],
     submitted: ['ok', '제출이 완료됐습니다. <b>본사에서 서류와 우편 원본을 확인</b>하고 있습니다. 보완이 필요하면 이 화면에 안내됩니다.'],
     approved: ['ok', '서류 검토가 끝났습니다. <b>대리점 코드 발급</b>을 기다리고 있습니다. 코드가 나오면 파트너센터의 모든 메뉴를 이용할 수 있습니다.'],
   }[app.status] || ['info', ''];
+  // 제출·검토 완료 뒤에도 고칠 수 있게: [수정하기] → 작성 중으로 되돌린 뒤 고쳐서 다시 제출
+  const fixing = states.filter((x) => x.hq === 'revise');
+  const reopen = ['submitted', 'approved'].includes(app.status)
+    ? `<div class="ob-reopen ${fixing.length ? 'warn' : ''}"><div>${fixing.length ? `<b>보완이 필요한 서류가 ${fixing.length}건 있습니다</b> (${fixing.map((x) => esc(x.t.title)).join(', ')}). [수정하기]를 눌러 고친 뒤 다시 제출해 주세요.`
+        : '제출한 내용에 고칠 부분이 있으면 [수정하기]를 눌러 주세요. 고친 뒤 <b>다시 제출</b>하면 본사가 다시 확인합니다.'}</div>
+      <button class="btn small ${fixing.length ? 'primary' : ''}" id="obReopen">✏️ 수정하기</button></div>` : '';
   const head = (x, ic, n) => `<div class="ob-doc-head"><span class="ob-num">${n}</span>
     <div class="ob-doc-t"><b>${esc(x.t.title)}</b> ${x.required ? '<span class="ob-req">필수</span>' : '<span class="ob-opt">선택</span>'}
       <div class="ob-desc">${esc(x.t.description)}</div></div>${docChip(x, editable)}</div>
@@ -3491,6 +3635,7 @@ async function viewOnboard(main) {
       ${stepper(app.status)}
     </section>
     <div class="ob-banner ${banner[0]}">${banner[1]}</div>
+    ${reopen}
     <div class="ob-progress"><div class="ob-bar"><i style="width:${req.length ? Math.round(ready / req.length * 100) : 0}%"></i></div>
       <span>필수 단계 <b>${ready}</b> / ${req.length}</span></div>
 
@@ -3552,6 +3697,13 @@ async function viewOnboard(main) {
   on('[data-info]', () => { st.obEdit = 'apply'; render(); });
   on('[data-notice]', () => noticeDialog(app, S.notice.doc));
   on('[data-mail]', () => mailDialog(app, S.mail.doc));
+  const ro = main.querySelector('#obReopen');
+  if (ro) ro.onclick = async () => {
+    if (!confirm(`${app.status === 'approved' ? '본사 검토가 끝난 신청입니다. ' : ''}수정하려면 신청을 '작성 중'으로 되돌립니다.\n고친 뒤 [본사에 제출]을 다시 눌러야 본사가 확인합니다. 진행할까요?`)) return;
+    const { error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id);
+    if (e) return fail(/진행 상태/.test(e.message) ? new Error('데이터베이스 변경(v22)이 아직 적용되지 않아 수정으로 되돌릴 수 없습니다. 본사 담당자에게 문의해 주세요.') : e);
+    toast('수정할 수 있게 되었습니다. 고친 뒤 다시 제출해 주세요.'); render();
+  };
   const sub = main.querySelector('#obSubmit');
   if (sub) sub.onclick = async () => {
     if (yes && !confirm('결격사유 확인에 "예" 항목이 있습니다. 그래도 제출할까요?')) return;
@@ -3600,6 +3752,7 @@ async function viewOnboardDetail(main) {
   if (error) throw error;
   if (!app) { st.obId = null; return render(); }
   const { types, docs, files } = await loadOnboard(app.id);
+  if (st.obEdit === 'apply' && app.status !== 'issued') return viewInfoEdit(main, app, docs.find((x) => x.doc_key === 'apply'));
   const info = docs.find((x) => x.doc_key === 'apply')?.data || {};
   const states = types.map((t) => ({ t, ...docState(t, docs, files, info) }));
   const issued = app.status === 'issued';
@@ -3611,7 +3764,8 @@ async function viewOnboardDetail(main) {
   const body = (x) => {
     const k = x.t.key;
     if (k === 'apply') return x.doc ? `<details class="ob-det"><summary>입력 내용 보기 — ${esc(info.corp_type || '')}사업자 · 연대보증인 ${esc(info.g_name || '-')}</summary><table class="tbl ob-vals">${infoTable(info)}</table></details>
-      <button class="btn small primary" data-pdf="all">⬇ 개설 서류 전체 PDF (신청서·계약서·신고서·서약서)</button>` : '<div class="muted">아직 작성하지 않았습니다.</div>';
+      <button class="btn small primary" data-pdf="all">⬇ 개설 서류 전체 PDF (신청서·계약서·신고서·서약서)</button>
+      ${!issued ? '<button class="btn small" data-hqedit>✏️ 본사에서 직접 수정</button>' : ''}` : (!issued ? '<div class="muted">아직 작성하지 않았습니다.</div><button class="btn small" data-hqedit>✏️ 본사에서 대신 작성</button>' : '<div class="muted">아직 작성하지 않았습니다.</div>');
     if (k === 'notice') return nd ? `<ol class="ob-q small">${OB_NOTICE.map((q, i) => `<li class="${yes[i] ? 'bad' : ''}"><div>${esc(q)}</div><b>${esc(nd[`q${i + 1}`] || '-')}</b></li>`).join('')}</ol>` : '<div class="muted">아직 확인하지 않았습니다.</div>';
     if (k === 'mail') return x.doc?.data?.sent ? `<div class="ob-sum">${esc(x.doc.data.date || '')} 발송${x.doc.data.tracking ? ` · 등기번호 ${esc(x.doc.data.tracking)}` : ''}</div>` : '<div class="muted">아직 발송 표시가 없습니다.</div>';
     return x.files.length ? commonFilesHtml(x.files) : '<div class="muted">첨부 없음</div>';
@@ -3645,6 +3799,7 @@ async function viewOnboardDetail(main) {
       <p class="hint">개인정보가 담긴 원본은 파트너센터에 스캔해 올리지 말고 기존 문서 보관 절차대로 보관하세요.</p></section>`;
 
   main.querySelector('#back').onclick = () => { st.obId = null; render(); };
+  main.querySelectorAll('[data-hqedit]').forEach((b) => b.onclick = () => { st.obEdit = 'apply'; render(); });
   bindDownloads(main);
   bindMakeDocs(main, info, app);
   main.querySelectorAll('[data-mlistr]').forEach((b) => b.onclick = () => printMailList(info, app, rec));
@@ -3699,7 +3854,9 @@ async function viewOnboardDetail(main) {
   };
   const ap = main.querySelector('#approve');
   if (ap) ap.onclick = async () => {
-    const missing = states.filter((x) => x.required && x.hq !== 'ok');
+    const rev = states.filter((x) => x.hq === 'revise');
+    if (rev.length && !confirm(`'보완 필요'로 표시한 서류가 ${rev.length}건 있습니다 (${rev.map((x) => x.t.title).join(', ')}).\n보완을 받으려면 [보완 요청]을 눌러 대리점에 돌려보내야 합니다.\n그래도 검토 완료로 바꿀까요?`)) return;
+    const missing = states.filter((x) => x.required && x.hq !== 'ok' && x.hq !== 'revise');
     if (missing.length && !confirm(`확인하지 않은 필수 항목이 ${missing.length}건 있습니다. 그래도 검토 완료로 바꿀까요?`)) return;
     const { error: e } = await sb.from('onboard_apps').update({ status: 'approved', hq_note: '' }).eq('id', app.id); if (e) return fail(e);
     toast('검토 완료로 바꿨습니다.'); render();
@@ -3832,7 +3989,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=1e3bb2d');
+  const V = await import('./viewer.js?v=3e476ff');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3974,7 +4131,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=1e3bb2d');
+    const V = await import('./viewer.js?v=3e476ff');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
