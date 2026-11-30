@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0cd7b0c';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c4d1ca8';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -151,8 +151,87 @@ async function boot() {
   agencies = (ag || []).sort((a, b) => Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
   if (!isAdmin()) st.agency = me.agency_code;
   else if (!st.agency) st.agency = agencies[0]?.code || null;
-  if (!booted) { st.tab = 'home'; booted = true; }
+  if (!booted) { st.tab = 'home'; booted = true; applyGo(); }
   render();
+  if (isAdmin()) pushRefresh();
+}
+
+// 알림을 눌러 들어왔을 때 (?go=…) 해당 화면으로 — 본사 계정만
+function applyGo() {
+  const q = new URLSearchParams(location.search), go = q.get('go');
+  if (!go) return;
+  history.replaceState(history.state, '', location.pathname);
+  if (!isAdmin()) return;
+  const n = (k) => Number(q.get(k)) || null;
+  if (go === 'users') st.tab = 'users';
+  else if (go === 'post' && n('post')) Object.assign(st, { tab: 'inbox', agency: q.get('ag') || st.agency, postId: n('post') });
+  else if (go === 'onboarding') Object.assign(st, { tab: 'onboarding', obId: n('ob') });
+  else if (go === 'contracts') Object.assign(st, { tab: 'contracts', ctId: n('ct') });
+}
+
+// ---------------- 휴대폰 푸시 알림 (본사 계정) ----------------
+const PUSH_FN = `${cfg.SUPABASE_URL}/functions/v1/push`;
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let pushState = 'unknown';   // on | off | blocked | unsupported
+async function pushSub() {
+  if (!pushOk()) return null;
+  const reg = await navigator.serviceWorker.getRegistration('./'); if (!reg) return null;
+  return reg.pushManager.getSubscription();
+}
+async function pushRefresh() {
+  try {
+    if (!pushOk()) pushState = 'unsupported';
+    else if (Notification.permission === 'denied') pushState = 'blocked';
+    else {
+      const sub = await pushSub();
+      if (sub) {   // 이 기기 구독이 DB에도 있는지 (다른 계정으로 바뀐 경우 등)
+        const { data } = await sb.from('push_subs').select('id').eq('endpoint', sub.endpoint).maybeSingle();
+        pushState = data ? 'on' : 'off';
+      } else pushState = 'off';
+    }
+  } catch { pushState = 'off'; }
+  const b = document.querySelector('#bell'); if (b) { b.classList.toggle('on', pushState === 'on'); b.title = pushState === 'on' ? '알림 받는 중 (이 기기)' : '이 기기에서 알림 받기'; }
+}
+const b64u = (s) => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushEnable() {
+  if (isIOS() && !isStandalone()) throw new Error('아이폰은 먼저 Safari 공유 버튼(□↑) → [홈 화면에 추가]로 파트너센터를 설치한 뒤, 홈 화면 아이콘으로 열어서 알림을 켜 주세요.');
+  if (!pushOk()) throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다. 휴대폰은 Chrome(안드로이드) 또는 홈 화면에 추가한 Safari(아이폰)를 쓰세요.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('알림 권한이 허용되지 않았습니다. 브라우저 설정 › 사이트 설정 › 알림에서 이 사이트를 허용해 주세요.');
+  const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+  await navigator.serviceWorker.ready;
+  const r = await fetch(PUSH_FN); const { publicKey, error } = await r.json();
+  if (!publicKey) throw new Error(`알림 서버 준비가 안 됐습니다${error ? `: ${error}` : ''}`);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && b64u(publicKey).toString() !== new Uint8Array(sub.options.applicationServerKey || []).toString()) { await sub.unsubscribe(); sub = null; }
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(publicKey) });
+  const { error: e } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, sub: sub.toJSON(), site: location.origin + location.pathname, ua: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+  if (e) throw (/push_subs/.test(e.message) ? new Error('데이터베이스 변경(v25)이 필요합니다.') : e);
+}
+async function pushDisable() {
+  const sub = await pushSub(); if (!sub) return;
+  await sb.from('push_subs').delete().eq('endpoint', sub.endpoint);
+  await sub.unsubscribe();
+}
+async function pushTest() {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(PUSH_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` }, body: JSON.stringify({ kind: 'test' }) });
+  const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || '시험 알림 실패');
+  return j;
+}
+function pushPanel() {
+  const on = pushState === 'on';
+  const box = modal('🔔 휴대폰 알림', `<p class="hint">새 가입 신청, 대리점의 1:1 문의·답글, 개설 신청 제출, 전자계약 날인·수정 요청이 오면 <b>이 기기</b>로 알림이 옵니다.${isSuper() ? '' : ' 본사 담당자는 맡은 대리점 알림만 받습니다.'} 대리점에는 알림이 가지 않습니다.</p>
+    <div class="push-st ${on ? 'on' : ''}">${on ? '✅ 이 기기에서 알림을 받고 있습니다.' : pushState === 'blocked' ? '⛔ 이 기기에서 알림이 차단되어 있습니다. 브라우저 설정 › 사이트 설정 › 알림에서 허용한 뒤 다시 켜 주세요.' : pushState === 'unsupported' ? '이 브라우저는 알림을 지원하지 않습니다.' : '이 기기에서는 아직 알림을 받지 않습니다.'}</div>
+    ${isIOS() && !isStandalone() ? '<p class="hint">📱 아이폰: Safari 공유 버튼(□↑) → <b>홈 화면에 추가</b> → 홈 화면의 파트너센터 아이콘으로 열고 여기서 켜 주세요.</p>' : '<p class="hint">📱 휴대폰은 Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>(앱 설치)를 해 두면 앱처럼 열리고 알림도 잘 옵니다.</p>'}
+    <div class="push-btns">${on ? '<button type="button" class="btn" data-pt>시험 알림 보내기</button><button type="button" class="btn danger" data-poff>이 기기 알림 끄기</button>' : '<button type="button" class="btn primary" data-pon>이 기기에서 알림 받기</button>'}</div>`, async () => {}, '닫기');
+  const run = (sel, fn) => { const b = box.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { fail(e); } b.disabled = false; }; };
+  run('[data-pon]', async () => { await pushEnable(); await pushRefresh(); toast('이 기기에서 알림을 받습니다. 시험 알림을 보냅니다.'); await pushTest().catch(() => {}); box.remove(); pushPanel(); });
+  run('[data-poff]', async () => { await pushDisable(); await pushRefresh(); toast('이 기기 알림을 껐습니다.'); box.remove(); pushPanel(); });
+  run('[data-pt]', async () => { const r = await pushTest(); toast(r.sent ? '시험 알림을 보냈습니다. 잠시 뒤 도착합니다.' : '보낼 기기가 없습니다. 알림을 다시 켜 주세요.', !r.sent); });
+  box.querySelector('.modal-btns [data-x]')?.remove();
 }
 
 // ---------------- 로그인/가입 ----------------
@@ -361,7 +440,7 @@ async function render() {
     <header class="top"><div class="top-in">
       <div class="brand">${esc(cfg.SITE_TITLE)}<small>${esc(cfg.SITE_SUBTITLE || '')}</small></div>
       ${isProspect() ? '<div class="grow"></div>' : `<form class="gsearch" id="gs"><input type="search" name="q" placeholder="전체 검색 (공지·자료실·게시판)" value="${esc(st.tab === 'search' ? st.gq : '')}"></form>`}
-      <div class="who"><button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
+      <div class="who">${isAdmin() ? '<button type="button" class="bell" id="bell" title="휴대폰 알림">🔔</button>' : ''}<button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
     </div>
     <nav class="tabs">${tabs.map(([k, l, c]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
       ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}">🛠 <span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
@@ -381,6 +460,7 @@ async function render() {
     })() : ''}`;
   app.classList.toggle('agency-ui', !isAdmin());
   app.querySelector('#logout').onclick = logout;
+  const bell = app.querySelector('#bell'); if (bell) { bell.onclick = pushPanel; bell.classList.toggle('on', pushState === 'on'); }
   app.querySelector('#myInfo').onclick = () => modal('내 정보', `<p class="hint">화면 인사말과 문의·계약 기록에 표시되는 이름입니다.</p>
     <label class="field"><span>${isAdmin() ? '이름' : me.agency_role === 'owner' ? '대표자명' : '직원명'}</span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(me.contact_name || '')}"></label>
     <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(me.phone || '')}"></label>
@@ -3257,7 +3337,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=0cd7b0c'), import('./docfill.js?v=0cd7b0c'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=c4d1ca8'), import('./docfill.js?v=c4d1ca8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3408,7 +3488,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0cd7b0c')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c4d1ca8')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4069,7 +4149,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=0cd7b0c');
+  const V = await import('./viewer.js?v=c4d1ca8');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4211,7 +4291,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=0cd7b0c');
+    const V = await import('./viewer.js?v=c4d1ca8');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
