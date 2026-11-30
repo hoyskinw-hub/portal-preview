@@ -975,7 +975,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .rk-ours { font-size: 12.5px; color: #3a4556; margin: 0 0 4px; }
 .rk-list.hq li { padding: 3px 8px; font-size: 12.5px; }
 .rk-list.hq li b { margin-left: auto; font-variant-numeric: tabular-nums; }
-.rk-list.hq li.ours { background: #fff7e6; }
+.rk-list.hq li.ours { background: #fff1cc; box-shadow: inset 3px 0 0 #f59e0b; font-weight: 600; }
 .rk-list.hq.all { max-height: 260px; overflow-y: auto; }
 .rk-code { font-style: normal; font-size: 10.5px; font-weight: 700; color: #b45309; background: #fdecc8; border-radius: 4px; padding: 0 4px; flex-shrink: 0; }
 .rk-list.hq .rk-nm { min-width: 0; }
