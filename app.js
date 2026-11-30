@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c4d1ca8';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4b76e18';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2779,7 +2779,7 @@ function rankMapDialog(done) {
 
 function rankCard(snap) {
   if (!snap) return `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3></div>
-    <p class="rk-empty">아직 순위 데이터가 없습니다.</p><button class="btn small" data-rkpaste>설치 현황 붙여넣기</button></div>`;
+    <p class="rk-empty">아직 순위 데이터가 없습니다.</p>${isSuper() ? '<button class="btn small" data-rkpaste>설치 현황 붙여넣기</button>' : ''}</div>`;
   const mode = st.rkMode || 't', view = st.rkView || 'hq';
   const list = rkRank(snap.rows, mode);
   const opts = agencies.slice().sort((a, b) => String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }));
@@ -2821,7 +2821,7 @@ function rankCard(snap) {
       <input type="search" class="rk-q" placeholder="🔍 대리점명·코드 찾기" value="${esc(st.rkQ || '')}">
       <p class="rk-ours">${mode === 'd' ? `${esc(d)} 하루 설치 <b>${list.reduce((a, r) => a + r.v, 0).toLocaleString()}대</b> · 설치한 대리점 <b>${dayN}곳</b>${ours.filter((r) => r.v > 0).length ? ` · 우리 포털 <b>${ours.filter((r) => r.v > 0).length}곳</b>` : ''}` : `우리 포털 대리점 <b>${ours.length}곳</b>${ours[0] ? ` · 최고 <b>${ours[0].rank}위</b> ${esc(ours[0].n)}` : ''}`} <span class="muted">(코드 표시)</span></p>
       <ol class="rk-list hq${st.rkAll || q ? ' all' : ''}">${rowsHq || '<li class="rk-gap">찾는 대리점이 없습니다</li>'}</ol>
-      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : mode === 'd' ? `설치한 ${dayN}곳 모두 보기` : `전체 ${n.toLocaleString()}곳 보기`}</button><button type="button" class="link" data-rkmap>코드 매핑 ${list.filter((r) => codeOf.has(rkNorm(r.n))).length}/${n}곳</button><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
+      <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : mode === 'd' ? `설치한 ${dayN}곳 모두 보기` : `전체 ${n.toLocaleString()}곳 보기`}</button>${isSuper() ? `<button type="button" class="link" data-rkmap>코드 매핑 ${list.filter((r) => codeOf.has(rkNorm(r.n))).length}/${n}곳</button><button type="button" class="link" data-rkpaste>갱신</button>` : ''}</div></div>`;
   }
   return `<div class="card rk">
     <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
@@ -2832,7 +2832,7 @@ function rankCard(snap) {
       <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div></div></div>`
       : `<p class="rk-empty">설치 현황에서 '${esc(ag?.name || '')}'을(를) 찾지 못했습니다. 대리점명이 다르게 적혀 있을 수 있습니다.</p>`}
     <ol class="rk-list">${html}</ol>
-    <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span><button type="button" class="link" data-rkpaste>갱신</button></div></div>`;
+    <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
 }
 function bindRank(root) {
   const box = root.querySelector('#rkBox'); if (!box) return;
@@ -2868,7 +2868,7 @@ async function viewHome(main, { pendingCnt }) {
   const admin = isAdmin();
   // 네이버 커넥트 설치 순위 — 민감 자료라 지금은 총관리자만 (표가 없으면 카드 없음)
   let rkOn = false;
-  if (isSuper()) {
+  if (isAdmin()) {   // 본사(총관리자·본사 담당자)는 전체 순위, 갱신·코드 매핑은 총관리자만
     const { data: rk, error: rke } = await sb.from('connect_ranks').select('base_date,rows,total,uploaded_by,uploaded_at').order('base_date', { ascending: false }).limit(1).maybeSingle();
     rkOn = !rke; rankSnap = rk || null;
     const [{ data: mp }, { data: dr }] = await Promise.all([sb.from('connect_rank_map').select('agency_code,rank_name,auto'), sb.from('agency_directory').select('code,name')]);
@@ -2954,7 +2954,7 @@ async function viewHome(main, { pendingCnt }) {
     ${P || rkOn ? `<div class="h-polrow${rkOn ? ' two' : ''}">
     ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>📣 ${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
       <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>✏️ 편집</button>' : ''}<button class="link" data-polopen>💰 수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
-    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isSuper() ? rankCard(rankSnap) : myRankCard(myRank)}</section>` : ''}</div>` : ''}
+    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isAdmin() ? rankCard(rankSnap) : myRankCard(myRank)}</section>` : ''}</div>` : ''}
 
     ${isOwner() && ownerPending && menuOn('myagency') ? `<button class="h-alert" data-go="myagency"><span class="t">👥 직원 가입 신청 <b>${ownerPending}건</b>이 승인을 기다리고 있습니다</span><span class="go">확인하기 ›</span></button>` : ''}
     ${pins.data.length && menuOn('notices') ? `<section class="h-pins">${pins.data.map((n) => `<article class="h-pin" data-notice="${n.id}">
@@ -3337,7 +3337,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=c4d1ca8'), import('./docfill.js?v=c4d1ca8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=4b76e18'), import('./docfill.js?v=4b76e18'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3488,7 +3488,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c4d1ca8')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4b76e18')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4149,7 +4149,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c4d1ca8');
+  const V = await import('./viewer.js?v=4b76e18');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4291,7 +4291,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c4d1ca8');
+    const V = await import('./viewer.js?v=4b76e18');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
