@@ -1359,3 +1359,19 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 @media (max-width: 760px) { .rkm-row input { max-width: none; flex-basis: 100%; } }
 .doc-tt { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .doc-new { flex: none; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .3px; color: #fff; background: #ff5a3c; border-radius: 5px; padding: 2px 6px; }
+
+/* 본사 관리: 묶음 메뉴 판 */
+.hq-panel { position: relative; background: #fff; border-top: 1px solid #d7e1fb; border-bottom: 1px solid #d7e1fb; box-shadow: 0 10px 24px rgba(20,40,80,.10); }
+.hq-panel[hidden] { display: none; }
+.hq-panel-in { max-width: 1080px; margin: 0 auto; padding: 14px 20px 16px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.hq-grp { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: #f6f8fd; }
+.hq-grp.cur { background: #eef3ff; box-shadow: inset 0 0 0 1px #c9d7fb; }
+.hq-grp h4 { margin: 0 0 2px 2px; font-size: 13px; font-weight: 800; color: #1f4fd1; display: flex; align-items: center; gap: 6px; }
+.hq-grp h4 .cnt { background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; }
+.hq-grp .hq-item { justify-content: flex-start; border-radius: 9px; width: 100%; }
+.hq-sub[hidden] { display: none; }
+@media (max-width: 760px) {
+  .hq-panel-in { grid-template-columns: 1fr 1fr; padding: 10px; gap: 8px; }
+  .hq-grp { padding: 8px; }
+  .hq-grp .hq-item { font-size: 13px; padding: 6px 9px; }
+}
