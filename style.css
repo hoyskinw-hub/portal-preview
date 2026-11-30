@@ -1344,3 +1344,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .pv-terms th { width: 72px; background: #eef2f8; font-weight: 600; white-space: nowrap; }
 .pv-terms p { margin: 4px 0 0; color: var(--muted); }
 .pv-agree { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 12px; font-size: 14px; }
+.rk-code.dim { background: #eef1f5; color: #6b7686; }
+.rk-code.none { background: #fdecea; color: #b3261e; }
+.rkm-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.rkm-tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; }
+.rkm-tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.rkm-tabs button em { font-style: normal; font-weight: 700; margin-left: 2px; }
+.rkm-row[hidden] { display: none; }
+.rkm-row .rkm-ag { display: flex; flex-direction: column; } .rkm-row .rkm-ag small { color: var(--muted); font-size: 11px; }
+.rkm-row input { flex: 1; min-width: 0; max-width: 280px; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
+.rkm-row.s-none input { border-color: #f1a7a0; background: #fff7f6; }
+.rkm-row.s-auto input { border-color: #f5b300; background: #fffbea; }
+.rkm-row.s-dup { background: #fafafa; }
+@media (max-width: 760px) { .rkm-row input { max-width: none; flex-basis: 100%; } }
