@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=efd8466';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0ef7b48';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -1084,35 +1084,90 @@ async function viewMenus(main) {
   const off = (c, k) => H[c]?.hidden.has(k);
   main.innerHTML = `<div class="bar"><h2>🔐 메뉴 권한</h2></div>
     <p class="hint">${isSuper() ? '모든 대리점' : '담당 대리점'}의 메뉴를 켜고 끕니다. 스위치를 끄면 그 대리점의 대표자·직원 화면에서 메뉴가 사라지고, 홈 화면·검색·알림에서도 빠집니다. 바꾸면 바로 저장됩니다.<br>
-    <small>'대표자만' 메뉴는 원래 직원에게는 보이지 않습니다. 홈은 항상 보입니다.</small></p>
+    <small>'대표자만' 메뉴는 원래 직원에게는 보이지 않습니다. 홈은 항상 보입니다. <b>여러 곳을 한 번에</b> 바꾸려면 왼쪽 칸을 체크하세요.</small></p>
     <input type="text" class="agc-filter mn-q" placeholder="코드 또는 대리점명으로 찾기">
-    <div class="card mn-wrap"><table class="tbl mn-tbl"><thead><tr><th class="l">대리점</th>
+    <div class="card mn-bulk" id="mnBulk" hidden>
+      <div class="mn-bh"><b id="mnCnt">0곳 선택</b><button type="button" class="link" id="mnClear">선택 해제</button>
+        <span class="grow"></span>
+        <button type="button" class="btn small" data-preset="on">모든 메뉴 켜기</button>
+        <button type="button" class="btn small" data-preset="off">모든 메뉴 끄기</button>
+        <select id="mnCopy" class="mn-copy"><option value="">다른 대리점 설정 복사…</option>${list.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} ${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="mn-bset">${MENU_DEFS.map(([k, l]) => `<div class="mn-bitem" data-bk="${k}"><span>${esc(l)}</span>
+        <div class="seg"><button type="button" data-bv="" class="on">그대로</button><button type="button" data-bv="1">켜기</button><button type="button" data-bv="0">끄기</button></div></div>`).join('')}
+        <button type="button" class="btn small primary" id="mnApply">선택한 곳에 적용</button></div>
+    </div>
+    <div class="card mn-wrap"><table class="tbl mn-tbl"><thead><tr><th class="c"><input type="checkbox" id="mnAll" title="보이는 대리점 모두 선택"></th><th class="l">대리점</th>
       ${MENU_DEFS.map(([k, l, note]) => `<th><div>${esc(l)}</div>${note ? `<small>${note}</small>` : ''}
         <div class="mn-all"><button type="button" class="link" data-all="${k}" data-v="1">켜기</button>·<button type="button" class="link" data-all="${k}" data-v="0">끄기</button></div></th>`).join('')}
       <th class="l">마지막 변경</th></tr></thead>
-    <tbody>${list.map((a) => `<tr data-code="${esc(a.code)}"><td class="l"><b>${esc(a.code)}</b> ${esc(a.name)}</td>
+    <tbody>${list.map((a) => `<tr data-code="${esc(a.code)}"><td class="c"><input type="checkbox" class="mn-pick"></td><td class="l"><b>${esc(a.code)}</b> ${esc(a.name)}</td>
       ${MENU_DEFS.map(([k]) => `<td><label class="mn-sw"><input type="checkbox" data-k="${k}" ${off(a.code, k) ? '' : 'checked'}><span></span></label></td>`).join('')}
       <td class="l mn-at">${H[a.code]?.at ? `${esc(H[a.code].by || '')} · ${fmt(H[a.code].at)}` : '<span class="muted">기본(모두 보임)</span>'}</td></tr>`).join('')}</tbody></table></div>
     ${list.length ? '' : '<div class="card empty">담당 대리점이 없습니다.</div>'}`;
-  const save = async (tr) => {
-    const code = tr.dataset.code;
-    const hidden = [...tr.querySelectorAll('input[data-k]')].filter((c) => !c.checked).map((c) => c.dataset.k);
-    const { data, error: e } = await sb.from('agency_menus').upsert({ agency_code: code, hidden }, { onConflict: 'agency_code' }).select('updated_by,updated_at').single();
+  const hiddenOf = (tr) => [...tr.querySelectorAll('input[data-k]')].filter((c) => !c.checked).map((c) => c.dataset.k);
+  const mark = (tr, d) => { tr.querySelector('.mn-at').textContent = `${d.updated_by || ''} · ${fmt(d.updated_at)}`; tr.classList.add('mn-saved'); setTimeout(() => tr.classList.remove('mn-saved'), 900); };
+  // 여러 곳을 한 번에 저장 (요청 1번)
+  const saveMany = async (trs) => {
+    const { data, error: e } = await sb.from('agency_menus').upsert(trs.map((tr) => ({ agency_code: tr.dataset.code, hidden: hiddenOf(tr) })), { onConflict: 'agency_code' }).select('agency_code,updated_by,updated_at');
     if (e) throw e;
-    tr.querySelector('.mn-at').textContent = `${data.updated_by || ''} · ${fmt(data.updated_at)}`;
-    tr.classList.add('mn-saved'); setTimeout(() => tr.classList.remove('mn-saved'), 900);
+    const by = Object.fromEntries((data || []).map((d) => [d.agency_code, d]));
+    trs.forEach((tr) => by[tr.dataset.code] && mark(tr, by[tr.dataset.code]));
   };
-  main.querySelectorAll('tbody input[data-k]').forEach((c) => c.onchange = () => save(c.closest('tr')).then(() => toast(`${c.closest('tr').dataset.code} 저장됨`)).catch((e) => { c.checked = !c.checked; fail(e); }));
-  main.querySelectorAll('[data-all]').forEach((b) => b.onclick = async () => {
-    const k = b.dataset.all, v = b.dataset.v === '1';
-    const trs = [...main.querySelectorAll('tbody tr')].filter((tr) => !tr.hidden && tr.querySelector(`input[data-k="${k}"]`).checked !== v);
+  const snap = (trs) => trs.map((tr) => [tr, [...tr.querySelectorAll('input[data-k]')].map((c) => c.checked)]);
+  const restore = (sn) => sn.forEach(([tr, v]) => tr.querySelectorAll('input[data-k]').forEach((c, i) => { c.checked = v[i]; }));
+  main.querySelectorAll('tbody input[data-k]').forEach((c) => c.onchange = () => saveMany([c.closest('tr')]).then(() => toast(`${c.closest('tr').dataset.code} 저장됨`)).catch((e) => { c.checked = !c.checked; fail(e); }));
+
+  // 선택
+  const rowsAll = () => [...main.querySelectorAll('tbody tr')];
+  const picked = () => rowsAll().filter((tr) => tr.querySelector('.mn-pick').checked);
+  const bulk = main.querySelector('#mnBulk'), allBox = main.querySelector('#mnAll');
+  const sync = () => {
+    const n = picked().length, vis = rowsAll().filter((tr) => !tr.hidden);
+    bulk.hidden = !n; main.querySelector('#mnCnt').textContent = `${n}곳 선택`;
+    rowsAll().forEach((tr) => tr.classList.toggle('mn-picked', tr.querySelector('.mn-pick').checked));
+    const pv = vis.filter((tr) => tr.querySelector('.mn-pick').checked).length;
+    allBox.checked = vis.length > 0 && pv === vis.length; allBox.indeterminate = pv > 0 && pv < vis.length;
+  };
+  main.querySelectorAll('.mn-pick').forEach((c) => c.onchange = sync);
+  allBox.onchange = () => { rowsAll().filter((tr) => !tr.hidden).forEach((tr) => { tr.querySelector('.mn-pick').checked = allBox.checked; }); sync(); };
+  main.querySelector('#mnClear').onclick = () => { rowsAll().forEach((tr) => { tr.querySelector('.mn-pick').checked = false; }); sync(); };
+  main.querySelectorAll('.mn-bitem .seg button').forEach((b) => b.onclick = () => { b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
+
+  const applyTo = async (trs, fn, what) => {
     if (!trs.length) return toast('바꿀 대리점이 없습니다.');
+    if (!confirm(`${trs.length}곳에 ${what}`)) return;
+    const sn = snap(trs);
+    trs.forEach(fn);
+    try { await saveMany(trs); toast(`${trs.length}곳 저장됨`); } catch (e) { restore(sn); fail(e); }
+  };
+  main.querySelector('#mnApply').onclick = () => {
+    const set = [...main.querySelectorAll('.mn-bitem')].map((d) => [d.dataset.bk, d.querySelector('.seg .on').dataset.bv]).filter(([, v]) => v !== '');
+    if (!set.length) return toast('바꿀 메뉴를 [켜기] 또는 [끄기]로 골라 주세요.', true);
+    const desc = set.map(([k, v]) => `${MENU_DEFS.find((m) => m[0] === k)[1]} ${v === '1' ? '켜기' : '끄기'}`).join(', ');
+    applyTo(picked(), (tr) => set.forEach(([k, v]) => { tr.querySelector(`input[data-k="${k}"]`).checked = v === '1'; }), `적용할까요?\n${desc}`);
+  };
+  main.querySelectorAll('[data-preset]').forEach((b) => b.onclick = () => {
+    const v = b.dataset.preset === 'on';
+    applyTo(picked(), (tr) => tr.querySelectorAll('input[data-k]').forEach((c) => { c.checked = v; }), `모든 메뉴를 ${v ? '켤까요' : '끌까요'}?${v ? '' : '\n(홈만 보이게 됩니다)'}`);
+  });
+  main.querySelector('#mnCopy').onchange = (e) => {
+    const src = rowsAll().find((tr) => tr.dataset.code === e.target.value); e.target.value = '';
+    if (!src) return;
+    const vals = Object.fromEntries([...src.querySelectorAll('input[data-k]')].map((c) => [c.dataset.k, c.checked]));
+    const on = MENU_DEFS.filter(([k]) => vals[k]).map((m) => m[1]);
+    applyTo(picked().filter((tr) => tr !== src), (tr) => tr.querySelectorAll('input[data-k]').forEach((c) => { c.checked = vals[c.dataset.k]; }),
+      `${src.dataset.code} ${agencyName(src.dataset.code)} 설정을 복사할까요?\n켜짐: ${on.join(', ') || '없음'}`);
+  };
+  // 표 위 열 단위 켜기·끄기: 선택한 곳이 있으면 선택한 곳만, 없으면 보이는 대리점 전체
+  main.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.all, v = b.dataset.v === '1', sel = picked();
+    const base = sel.length ? sel : rowsAll().filter((tr) => !tr.hidden);
+    const trs = base.filter((tr) => tr.querySelector(`input[data-k="${k}"]`).checked !== v);
     const label = MENU_DEFS.find((m) => m[0] === k)[1];
-    if (!confirm(`보이는 대리점 ${trs.length}곳의 '${label}' 메뉴를 ${v ? '켤까요' : '끌까요'}?`)) return;
-    try { for (const tr of trs) { tr.querySelector(`input[data-k="${k}"]`).checked = v; await save(tr); } toast(`${trs.length}곳 저장됨`); } catch (e) { fail(e); }
+    applyTo(trs, (tr) => { tr.querySelector(`input[data-k="${k}"]`).checked = v; }, `${sel.length ? '선택한' : '보이는'} 대리점의 '${label}' 메뉴를 ${v ? '켤까요' : '끌까요'}?`);
   });
   const q = main.querySelector('.mn-q');
-  q.oninput = () => { const t = agNorm(q.value); main.querySelectorAll('tbody tr').forEach((tr) => { tr.hidden = !agMatch(tr.dataset.code, tr.cells[0].textContent.replace(/^\s*\S+\s*/, ''), t); }); };
+  q.oninput = () => { const t = agNorm(q.value); rowsAll().forEach((tr) => { tr.hidden = !agMatch(tr.dataset.code, tr.cells[1].textContent.replace(/^\s*\S+\s*/, ''), t); }); sync(); };
   q.dataset.enh = '1';
 }
 
@@ -3177,7 +3232,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=efd8466'), import('./docfill.js?v=efd8466'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=0ef7b48'), import('./docfill.js?v=0ef7b48'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3328,7 +3383,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=efd8466')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0ef7b48')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3989,7 +4044,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=efd8466');
+  const V = await import('./viewer.js?v=0ef7b48');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4131,7 +4186,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=efd8466');
+    const V = await import('./viewer.js?v=0ef7b48');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

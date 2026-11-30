@@ -1404,3 +1404,21 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .ob-reopen.warn { border-color: #ffd27a; background: #fff8e6; }
 .ob-reopen .btn { flex: none; }
 @media (max-width: 640px) { .ob-reopen { flex-direction: column; align-items: stretch; } }
+
+/* 메뉴 권한: 여러 곳 한 번에 */
+.mn-tbl th.c, .mn-tbl td.c { width: 36px; text-align: center; }
+.mn-tbl tbody tr.mn-picked td { background: #eef4ff; }
+.mn-bulk { position: sticky; top: 8px; z-index: 5; padding: 12px 14px; margin-bottom: 10px; border: 1px solid #c9d9f5; background: #f7faff; box-shadow: 0 6px 18px rgba(30,64,175,.08); }
+.mn-bh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.mn-bh .grow { flex: 1; }
+.mn-copy { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; max-width: 220px; }
+.mn-bset { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.mn-bitem { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mn-bitem > span { font-weight: 600; }
+.mn-bitem .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.mn-bitem .seg button { border: 0; background: #fff; padding: 4px 9px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.mn-bitem .seg button + button { border-left: 1px solid var(--line); }
+.mn-bitem .seg button.on { background: var(--ink); color: #fff; }
+.mn-bitem .seg button[data-bv="0"].on { background: #c2410c; }
+.mn-bitem .seg button[data-bv="1"].on { background: #1d4ed8; }
+.mn-bitem .seg { gap: 0; }
