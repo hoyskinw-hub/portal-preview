@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3e476ff';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=efd8466';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3003,7 +3003,7 @@ async function viewMyAgency(main) {
   const pending = members.filter((m) => m.status === 'pending');
   const active = members.filter((m) => m.status === 'approved');
   const stopped = members.filter((m) => m.status === 'rejected');
-  const invite = `[${cfg.SITE_TITLE}] ${name} 직원 가입 안내\n\n1. 사이트 접속: ${location.origin}\n2. [가입 신청] → 구분 '직원' 선택\n3. 대리점 코드 ${code} 입력\n4. 가입 후 대표자 승인이 나면 이용할 수 있습니다.`;
+  const invite = `[${cfg.SITE_TITLE}] ${name} 직원 가입 안내\n\n1. 사이트 접속: ${location.origin + location.pathname}\n2. [가입 신청] → 구분 '직원' 선택\n3. 대리점 코드 ${code} 입력\n4. 가입 후 대표자 승인이 나면 이용할 수 있습니다.`;
   const row = (m, actions) => `<tr data-m="${m.id}"><td><b>${esc(m.contact_name || '-')}</b>${m.is_me ? ' <span class="role-chip owner">나</span>' : ''}
       <div class="sub">${esc(m.email)}${m.phone ? ' · ' + esc(m.phone) : ''}</div></td>
     <td><span class="role-chip ${m.status === 'pending' ? (m.requested_role || 'staff') : m.agency_role}">${ROLE_LABEL[m.status === 'pending' ? (m.requested_role || 'staff') : m.agency_role]}${m.status === 'pending' ? ' 신청' : ''}</span></td>
@@ -3177,7 +3177,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=3e476ff'), import('./docfill.js?v=3e476ff'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=efd8466'), import('./docfill.js?v=efd8466'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3328,7 +3328,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3e476ff')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=efd8466')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3989,7 +3989,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=3e476ff');
+  const V = await import('./viewer.js?v=efd8466');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4131,7 +4131,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=3e476ff');
+    const V = await import('./viewer.js?v=efd8466');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
