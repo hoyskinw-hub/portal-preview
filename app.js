@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0ef7b48';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=817a2c0';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -26,7 +26,7 @@ let me = null;            // 내 profile
 let agencies = [];        // 관리자: 전체 / 대리점: 자기 것
 let menuOff = new Set();  // 대리점: 본사가 꺼 둔 메뉴 (agency_menus)
 // 본사가 대리점별로 켜고 끌 수 있는 메뉴 (홈은 항상 보임)
-const MENU_DEFS = [['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의'], ['contracts', '전자계약', '대표자만'], ['myagency', '우리 대리점', '대표자만']];
+const MENU_DEFS = [['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의'], ['contracts', '전자계약', '대표자만'], ['myagency', '직원 관리', '대표자만']];
 const menuOn = (k) => isAdmin() || !menuOff.has(k);
 const ST0 = { tab: 'home', agency: null, filter: 'all', postId: null, compose: false,
              q: '', gq: '', obId: null, obEdit: null, obFilter: 'active', faqCat: '전체', faqQ: '', faqOpen: null, noticeId: null, noticeEdit: null, libCat: null, libPage: null, libEdit: null, libQ: '', libProd: null, ctId: null, ctEdit: null, ctFilter: null, isQ: '', isCat: '전체', isType: '', isSt: '', isSort: 'recent', isOpen: null, nvTab: 'feature', nvQ: '', nvCat: '전체', nvOpen: null };
@@ -352,8 +352,8 @@ async function render() {
   const tabs = isProspect() ? [['onboard', '대리점 개설 신청']] : isAdmin()
     ? [['home', '홈'], ['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ']]
     : [['home', '홈'], ['notices', '공지사항', newNotice], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의', qCnt],
-       ['contracts', '전자계약', ctCnt], ['settle', '정산·지급', newDocs], ['myagency', '우리 대리점', memberPending]].filter(([k]) => (isOwner() || !OWNER_ONLY.has(k)) && (k !== 'contracts' || ctReady) && menuOn(k));
-  const ICON = { home: '🏠', notices: '📢', library: '📚', faq: '❓', board: '💬', myagency: '🏢', contracts: '✍️', settle: '💰' };
+       ['contracts', '전자계약', ctCnt], ['settle', '정산·지급', newDocs], ['myagency', '직원 관리', memberPending]].filter(([k]) => (isOwner() || !OWNER_ONLY.has(k)) && (k !== 'contracts' || ctReady) && menuOn(k));
+  const ICON = { home: '🏠', notices: '📢', library: '📚', faq: '❓', board: '💬', myagency: '👥', contracts: '✍️', settle: '💰' };
   if (!isAdmin() && !tabs.some(([k]) => k === st.tab) && !(st.tab === 'search' && !isProspect())) st.tab = tabs[0][0];
   const whoName = isProspect() ? `<b>${esc(me.requested_name || '신규 대리점')}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip">신규 대리점</span>` : isAdmin() ? `${esc(me.contact_name || me.email)} <span class="role-chip owner">${isSuper() ? '총관리자' : '본사 담당자'}</span>` : `<b>${esc(agencyName(me.agency_code))}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip ${me.agency_role}">${ROLE_LABEL[me.agency_role] || '직원'}</span>`;
   app.innerHTML = `
@@ -3050,7 +3050,7 @@ function bindFaqSuggest(root) {
 
 
 // =====================================================================
-//  우리 대리점 (대표자 전용): 대리점 정보 · 직원 가입 승인 · 이용 중지
+//  직원 관리 (대표자 전용, 옛 '우리 대리점'): 대리점 정보 · 직원 가입 승인 · 이용 중지
 // =====================================================================
 async function viewMyAgency(main) {
   const { data: members, error } = await sb.rpc('my_members'); if (error) throw error;
@@ -3065,7 +3065,7 @@ async function viewMyAgency(main) {
     <td class="sub">${fmt(m.created_at).slice(0, 10)}</td><td style="text-align:right;white-space:nowrap">${actions}</td></tr>`;
 
   main.innerHTML = `
-    <div class="bar"><h2>🏢 우리 대리점</h2></div>
+    <div class="bar"><h2>👥 직원 관리</h2></div>
     <section class="ma-head card">
       <div><div class="ma-name">${esc(name)}</div><div class="ma-code">대리점 코드 <b>${esc(code)}</b></div></div>
       <div class="ma-stats"><div><b>${active.length}</b><span>이용 중</span></div><div><b>${pending.length}</b><span>승인 대기</span></div></div>
@@ -3232,7 +3232,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=0ef7b48'), import('./docfill.js?v=0ef7b48'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=817a2c0'), import('./docfill.js?v=817a2c0'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3383,7 +3383,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0ef7b48')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=817a2c0')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4044,7 +4044,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=0ef7b48');
+  const V = await import('./viewer.js?v=817a2c0');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4186,7 +4186,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=0ef7b48');
+    const V = await import('./viewer.js?v=817a2c0');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
