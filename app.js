@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=f9347d8';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b44ef8b';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -53,7 +53,7 @@ const sortNotices = (list) => list.sort((a, b) => (pinActive(b) - pinActive(a)) 
 
 // ---------------- 유틸 ----------------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (d) => { const t = new Date(d); const p = (n) => String(n).padStart(2, '0');
+const fmt = (d) => { if (!d) return '-'; const t = new Date(d); const p = (n) => String(n).padStart(2, '0');
   return `${t.getFullYear()}.${p(t.getMonth() + 1)}.${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`; };
 const fmtSize = (b) => b == null ? '' : b < 1024 ? `${b}B` : b < 1048576 ? `${(b / 1024).toFixed(0)}KB` : `${(b / 1048576).toFixed(1)}MB`;
 // isAdmin(): 본사 측(총관리자 + 본사 담당자) / isSuper(): 총관리자만
@@ -106,6 +106,34 @@ async function logout() {
   location.replace(location.pathname);
 }
 
+const PRIVACY_VER = '2026-12-01';
+const PRIVACY_HTML = `<div class="pv-terms"><b>개인정보 수집·이용 동의 (필수)</b>
+  <table><tr><th>수집 항목</th><td>대리점명, 대리점 코드, 담당자명, 연락처, 이메일, 비밀번호(암호화 저장), 접속 기록(접속 일시, 전자계약 날인 시 IP)</td></tr>
+  <tr><th>이용 목적</th><td>가입 확인·승인, 본인 식별, 공지·자료 제공, 1:1 문의 응대, 정산·지급 자료 전달, 전자계약 체결과 이력 관리</td></tr>
+  <tr><th>보유 기간</th><td>탈퇴(계정 삭제) 시까지. 단, 관련 법령에서 보존을 정한 기록은 그 기간 동안 보관</td></tr></table>
+  <p>동의를 거부할 수 있으나, 거부하면 파트너센터를 이용할 수 없습니다. 개인정보 처리자: (주)한국정보통신</p></div>`;
+// 기존 가입자: 동의 기록이 없으면 한 번 동의를 받음
+async function ensurePrivacy(user) {
+  if (user?.user_metadata?.privacy_agreed_at) return true;
+  return new Promise((resolve) => {
+    const w = document.createElement('div'); w.className = 'modal-bg';
+    w.innerHTML = `<div class="modal card" role="dialog" aria-modal="true"><h3>🔒 개인정보 수집·이용 동의</h3>
+      <p class="hint">파트너센터를 계속 이용하려면 아래 내용에 동의해 주세요.</p>${PRIVACY_HTML}
+      <label class="pe-chk"><input type="checkbox" id="pvOk"> 위 내용을 확인했고 동의합니다</label>
+      <div class="modal-btns"><button type="button" class="btn ghost" id="pvNo">동의하지 않음 (로그아웃)</button><button type="button" class="btn primary" id="pvYes" disabled>동의하고 계속</button></div></div>`;
+    document.body.appendChild(w);
+    const ok = w.querySelector('#pvOk'), yes = w.querySelector('#pvYes');
+    ok.onchange = () => { yes.disabled = !ok.checked; };
+    w.querySelector('#pvNo').onclick = () => { w.remove(); logout(); resolve(false); };
+    yes.onclick = async () => {
+      yes.disabled = true;
+      const { error } = await sb.auth.updateUser({ data: { privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } });
+      if (error) { yes.disabled = false; return fail(error); }
+      w.remove(); resolve(true);
+    };
+  });
+}
+
 let booted = false;
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
@@ -118,6 +146,7 @@ async function boot() {
     ? '신규 대리점 가입 신청이 접수됐습니다. 본사 승인 후 대리점 개설 서류를 작성할 수 있습니다.'
     : '가입 신청이 접수됐습니다. 담당자 승인 후 이용하실 수 있습니다.');
   if (me.status === 'rejected') return renderWait('가입이 승인되지 않았습니다. 담당자에게 문의해주세요.');
+  if (!isAdmin() && !(await ensurePrivacy(session.user))) return;
   const { data: ag } = await sb.from('agencies').select('*').order('code', { ascending: true });
   agencies = (ag || []).sort((a, b) => Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
   if (!isAdmin()) st.agency = me.agency_code;
@@ -160,6 +189,8 @@ function renderAuth(mode) {
       <label class="field"><span>이메일 (아이디)</span><input type="email" name="email" required autocomplete="email"></label>
       <label class="field"><span>비밀번호 <small>(8자 이상)</small></span><input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
       <label class="field"><span>비밀번호 확인</span><input type="password" name="password2" minlength="8" required autocomplete="new-password"></label>
+      <details class="pv-box"><summary>개인정보 수집·이용 안내 보기</summary>${PRIVACY_HTML}</details>
+      <label class="pe-chk pv-agree"><input type="checkbox" name="privacy" required> <span><b>[필수]</b> 개인정보 수집·이용에 동의합니다</span></label>
       <button class="btn primary block">가입 신청</button>
     </form>
     <div class="switch">이미 계정이 있으신가요?<a href="#" data-m="login">로그인</a></div>`;
@@ -192,12 +223,13 @@ function renderAuth(mode) {
         if (error) throw new Error(kor(error.message));
       } else if (mode === 'signup') {
         if (v.password !== v.password2) throw new Error('비밀번호 확인이 일치하지 않습니다.');
+        if (!v.privacy) throw new Error('개인정보 수집·이용에 동의해야 가입할 수 있습니다.');
         if (v.requested_role === 'staff' && !v.requested_code.trim()) throw new Error('직원은 대리점 코드를 입력해야 대표자가 승인할 수 있습니다. 코드는 대표자에게 확인하세요.');
         const { data, error } = await sb.auth.signUp({
           email: v.email, password: v.password,
           options: { emailRedirectTo: location.origin + location.pathname,
             data: { requested_name: v.requested_name.trim(), requested_code: v.requested_code.trim(), requested_role: ['owner', 'prospect'].includes(v.requested_role) ? v.requested_role : 'staff',
-                    contact_name: v.contact_name.trim(), phone: v.phone.trim() } },
+                    contact_name: v.contact_name.trim(), phone: v.phone.trim(), privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } },
         });
         if (error) throw new Error(kor(error.message));
         if (!data.session) renderAuth('sent');
@@ -2976,7 +3008,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=f9347d8'), import('./docfill.js?v=f9347d8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=b44ef8b'), import('./docfill.js?v=b44ef8b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3127,7 +3159,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=f9347d8')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b44ef8b')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3767,7 +3799,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=f9347d8');
+  const V = await import('./viewer.js?v=b44ef8b');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3909,7 +3941,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=f9347d8');
+    const V = await import('./viewer.js?v=b44ef8b');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

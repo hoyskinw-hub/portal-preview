@@ -1335,3 +1335,12 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .brief-btns { justify-content: space-between; }
 .brief-foot { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 @media (max-width: 760px) { .brief-lib-row { grid-auto-columns: 72%; } }
+
+/* 개인정보 동의 */
+.pv-box { margin: 4px 0 6px; font-size: 13px; } .pv-box summary { cursor: pointer; color: var(--brand); }
+.pv-terms { margin: 8px 0; font-size: 12.5px; line-height: 1.55; color: #3a4556; background: #f7f9fc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.pv-terms table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.pv-terms th, .pv-terms td { border: 1px solid #e2e7ef; padding: 5px 7px; text-align: left; vertical-align: top; }
+.pv-terms th { width: 72px; background: #eef2f8; font-weight: 600; white-space: nowrap; }
+.pv-terms p { margin: 4px 0 0; color: var(--muted); }
+.pv-agree { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 12px; font-size: 14px; }
