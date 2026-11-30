@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=8819b8c';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=f9347d8';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -366,7 +366,9 @@ async function render() {
   if (!isProspect()) showLoginBrief(isAdmin()
     ? [['inbox', '답변이 필요한 문의', qCnt], ['contracts', '본사 날인이 필요한 전자계약', ctCnt], ['users', '가입 승인 대기', pendingCnt], ['onboarding', '검토할 개설 신청', obPending]]
     : [['board', '답변이 도착한 문의', qCnt], ['notices', '새 공지사항', newNotice || 0], ['library', '새로 올라온 자료', newLib || 0], ['settle', '새 정산·지급 자료', newDocs], ['contracts', '날인할 전자계약', ctReady ? ctCnt : 0], ['myagency', '직원 가입 승인 대기', memberPending]].filter(([k]) => menuOn(k)),
-  goTab, { seenNotice: safeLS.get(seenKey) || '1970-01-01', seenLib: safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString() });
+  goTab, { seenNotice: safeLS.get(seenKey) || '1970-01-01', seenLib: safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString(),
+    // [확인]을 누르면 공지·자료는 본 것으로 처리 (문의 답변·계약·정산은 처리할 때까지 계속 알림)
+    onConfirm: isAdmin() ? null : () => { const now = new Date().toISOString(); safeLS.set(seenKey, now); safeLS.set(libSeenKey, now); } });
   if (st.tab === 'notices') safeLS.set(seenKey, new Date().toISOString());
   if (st.tab === 'library') safeLS.set(libSeenKey, new Date().toISOString());
   const main = app.querySelector('#main');
@@ -1212,8 +1214,8 @@ async function briefDetails(k, ctx) {
     return (data || []).map((d) => ({ t: d.title, sub: `${d.period} · ${d.kind}`, nav: { tab: 'settle' } }));
   }
   if (k === 'library') {
-    const { data } = await sb.from('lib_pages').select('id,title,created_at').gt('created_at', ctx.seenLib).order('created_at', { ascending: false }).limit(20);
-    return (data || []).map((p) => ({ t: p.title, sub: `새 자료 · ${fmt(p.created_at)}`, nav: { tab: 'library', libPage: p.id } }));
+    const { data } = await sb.from('lib_pages').select('id,title,icon,summary,created_at').gt('created_at', ctx.seenLib).order('created_at', { ascending: false }).limit(20);
+    return (data || []).map((p) => ({ t: p.title, icon: p.icon, sum: p.summary, at: p.created_at, sub: `새 자료 · ${fmt(p.created_at)}`, nav: { tab: 'library', libPage: p.id } }));
   }
   if (k === 'myagency') {
     const { data } = await sb.rpc('my_members');
@@ -1222,21 +1224,39 @@ async function briefDetails(k, ctx) {
   return [];
 }
 function showLoginBrief(items, go, ctx = {}) {
-  const key = `portal_brief_${me.id}`;
+  const key = `portal_brief_${me.id}`, hideKey = `portal_brief_hide_${me.id}`;
+  if (safeLS.get(hideKey) === todayKey()) return;
   try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { return; }
-  const list = items.filter(([, , n]) => n > 0);
-  if (!list.length) return;
+  const all = items.filter(([, , n]) => n > 0);
+  if (!all.length) return;
+  const libN = (all.find(([k]) => k === 'library') || [])[2] || 0;
+  const list = all.filter(([k]) => k !== 'library');
   const wrap = document.createElement('div'); wrap.className = 'modal-bg';
-  wrap.innerHTML = `<div class="modal card brief" role="dialog" aria-modal="true"><h3>🔔 새 알림 ${list.reduce((a, [, , n]) => a + n, 0)}건</h3>
+  wrap.innerHTML = `<div class="modal card brief" role="dialog" aria-modal="true"><h3>🔔 새 알림 ${all.reduce((a, [, , n]) => a + n, 0)}건</h3>
     <p class="hint">${esc(me.contact_name || '')}님, 확인이 필요한 항목입니다. 항목을 누르면 내용을 볼 수 있습니다.</p>
-    <ul class="brief-list">${list.map(([k, l, n], i) => `<li data-k="${k}"><button type="button" class="brief-row" aria-expanded="false"><span class="brief-car">▸</span><span>${esc(l)}</span><b>${n}건</b></button>
-      <div class="brief-det" hidden></div></li>`).join('')}</ul>
-    <div class="modal-btns"><button type="button" class="btn primary" data-x>확인</button></div></div>`;
+    ${libN ? `<section class="brief-lib"><div class="brief-lib-h"><span>📚 새로 올라온 자료 <b>${libN}</b></span><button type="button" class="link" data-liball>자료실 가기 ›</button></div>
+      <div class="brief-lib-row" id="briefLib"><div class="brief-load">불러오는 중…</div></div></section>` : ''}
+    ${list.length ? `<ul class="brief-list">${list.map(([k, l, n]) => `<li data-k="${k}"><button type="button" class="brief-row" aria-expanded="false"><span class="brief-car">▸</span><span>${esc(l)}</span><b>${n}건</b></button>
+      <div class="brief-det" hidden></div></li>`).join('')}</ul>` : ''}
+    <div class="modal-btns brief-btns"><button type="button" class="btn ghost" data-today>오늘 하루 보지 않기</button><button type="button" class="btn primary" data-x>확인</button></div>
+    ${ctx.onConfirm ? '<p class="brief-foot">확인을 누르면 공지·자료는 읽은 것으로 처리됩니다. 문의 답변·전자계약·정산 자료는 처리할 때까지 알려 드립니다.</p>' : ''}</div>`;
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
   const open = (nav) => { close(); resetView(); Object.assign(st, { q: '', filter: 'all' }, nav); window.scrollTo(0, 0); render(); };
-  wrap.querySelector('[data-x]').onclick = close;
+  wrap.querySelector('[data-x]').onclick = () => { ctx.onConfirm?.(); close(); };
+  wrap.querySelector('[data-today]').onclick = () => { safeLS.set(hideKey, todayKey()); close(); };
   wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  if (libN) {
+    wrap.querySelector('[data-liball]').onclick = () => { close(); go('library'); };
+    briefDetails('library', ctx).then((rows) => {
+      const box = wrap.querySelector('#briefLib'); if (!box) return;
+      box.innerHTML = rows.length ? rows.slice(0, 8).map((r, j) => `<button type="button" class="brief-lc" data-j="${j}">
+        <span class="brief-lc-top"><span class="brief-lc-ic">${esc(r.icon || '📄')}</span><em>NEW</em></span>
+        <b>${esc(r.t)}</b>${r.sum ? `<small>${esc(String(r.sum).replace(/\s+/g, ' ').slice(0, 70))}</small>` : ''}
+        <i>${esc(ago(r.at))}</i></button>`).join('') : '<div class="brief-load">표시할 자료가 없습니다.</div>';
+      box.querySelectorAll('.brief-lc').forEach((b) => b.onclick = () => open(rows[+b.dataset.j].nav));
+    }).catch(() => { const box = wrap.querySelector('#briefLib'); if (box) box.innerHTML = '<div class="brief-load">자료를 불러오지 못했습니다.</div>'; });
+  }
   wrap.querySelectorAll('.brief-list > li').forEach((li) => {
     const btn = li.querySelector('.brief-row'), det = li.querySelector('.brief-det'), k = li.dataset.k;
     let loaded = false;
@@ -2956,7 +2976,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=8819b8c'), import('./docfill.js?v=8819b8c'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=f9347d8'), import('./docfill.js?v=f9347d8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3107,7 +3127,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=8819b8c')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=f9347d8')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3747,7 +3767,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=8819b8c');
+  const V = await import('./viewer.js?v=f9347d8');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -3889,7 +3909,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=8819b8c');
+    const V = await import('./viewer.js?v=f9347d8');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
