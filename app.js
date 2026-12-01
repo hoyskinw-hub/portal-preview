@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=d568c6a';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=05377eb';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -421,11 +421,11 @@ async function render() {
     qCnt = answered.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(lastCmt(p).created_at)).length;
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
-  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
-    ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢']].filter(([k]) => isSuper() || k !== 'agencies');
+  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['useract', '사용자 활동', '👤'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
+    ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢']].filter(([k]) => isSuper() || !['agencies', 'useract'].includes(k));
   const inHq = isAdmin() && HQ_TABS.some(([k]) => k === st.tab);
   // 본사 관리 메뉴 묶음 (많아진 메뉴를 성격별로)
-  const HQ_GROUPS = [['소통', '💬', ['inbox', 'board', 'files']], ['대리점', '🏢', ['activity', 'users', 'agencies', 'menus']],
+  const HQ_GROUPS = [['소통', '💬', ['inbox', 'board', 'files']], ['대리점', '🏢', ['activity', 'useract', 'users', 'agencies', 'menus']],
     ['계약·정산', '✍️', ['onboarding', 'contracts', 'settle']], ['데이터', '🧰', ['issues']]]
     .map(([g, ic, ks]) => [g, ic, ks.map((k) => HQ_TABS.find((t) => t[0] === k)).filter(Boolean)]).filter(([, , items]) => items.length);
   const curGroup = HQ_GROUPS.find(([, , items]) => items.some(([k]) => k === st.tab));
@@ -523,6 +523,7 @@ async function render() {
     if (st.tab === 'users') return await viewUsers(main);
     if (st.tab === 'agencies') return isSuper() ? await viewAgencies(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'menus') return isAdmin() ? await viewMenus(main) : viewHome(main, { pendingCnt });
+    if (st.tab === 'useract') return isSuper() ? await viewUserActivity(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'issues') return isAdmin() ? await viewIssues(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'activity') return isAdmin() ? await viewActivity(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'settle') return isAdmin() ? await viewSettleAdmin(main) : isOwner() ? await viewSettle(main) : viewHome(main, { pendingCnt });
@@ -2243,6 +2244,77 @@ async function viewActivity(main) {
 }
 
 // =====================================================================
+//  사용자 활동 (총관리자 전용) — 사람별 접속·공지 확인·자료 열람·문의·댓글
+//  · 기존 기록(profiles.last_seen_at, notice_reads, lib_views, posts, comments)만 사용, 새 기록 없음
+//  · 총관리자만 메뉴가 보이고, DB 규칙상 전체를 읽을 수 있는 것도 총관리자뿐
+// =====================================================================
+async function viewUserActivity(main) {
+  const days = st.uaDays || 30, since = new Date(Date.now() - days * 864e5).toISOString();
+  main.innerHTML = '<div class="card empty">불러오는 중…</div>';
+  const [pr, nr, lv, po, cm, nt, lp] = await Promise.all([
+    sb.from('profiles').select('id,contact_name,email,role,status,agency_code,agency_role,requested_role,requested_name,last_seen_at,created_at').eq('status', 'approved'),
+    sb.from('notice_reads').select('user_id,notice_id,read_at').gte('read_at', since),
+    sb.from('lib_views').select('user_id,page_id,viewed_at').gte('viewed_at', since),
+    sb.from('posts').select('id,author_id,title,agency_code,kind,created_at').gte('created_at', since),
+    sb.from('comments').select('id,author_id,post_id,body,created_at').gte('created_at', since),
+    sb.from('notices').select('id,title'),
+    sb.from('lib_pages').select('id,title'),
+  ]);
+  const err = [pr, nr, lv, po, cm].find((r) => r.error); if (err) throw err.error;
+  const nTitle = new Map((nt.data || []).map((x) => [x.id, x.title])), lTitle = new Map((lp.data || []).map((x) => [x.id, x.title]));
+  const pTitle = new Map((po.data || []).map((x) => [x.id, x.title]));
+  const agName = (c) => agencies.find((a) => a.code === c)?.name || '';
+  const kindOf = (u) => u.role === 'admin' ? '총관리자' : u.role === 'manager' ? '본사 담당자' : u.requested_role === 'prospect' && !u.agency_code ? '신규 대리점' : u.agency_role === 'owner' ? '대표자' : '직원';
+  const ev = new Map(); const push = (uid, e) => { if (!uid) return; if (!ev.has(uid)) ev.set(uid, []); ev.get(uid).push(e); };
+  (nr.data || []).forEach((r) => push(r.user_id, { t: r.read_at, k: 'n', l: `📢 공지 확인 · ${nTitle.get(r.notice_id) || '(삭제된 공지)'}` }));
+  (lv.data || []).forEach((r) => push(r.user_id, { t: r.viewed_at, k: 'l', l: `📚 자료 열람 · ${lTitle.get(r.page_id) || '(삭제된 자료)'}` }));
+  (po.data || []).forEach((r) => push(r.author_id, { t: r.created_at, k: 'p', l: `💬 글 작성 · ${r.title}` }));
+  (cm.data || []).forEach((r) => push(r.author_id, { t: r.created_at, k: 'c', l: `↳ 댓글 · ${pTitle.get(r.post_id) || '문의'} — ${String(r.body || '').replace(/\s+/g, ' ').slice(0, 40)}` }));
+  const DAY = 864e5, age = (d) => d ? (Date.now() - new Date(d).getTime()) / DAY : Infinity;
+  const rows = (pr.data || []).map((u) => {
+    const e = ev.get(u.id) || [], c = (k) => e.filter((x) => x.k === k).length;
+    const last = [u.last_seen_at, ...e.map((x) => x.t)].filter(Boolean).sort().pop() || null;
+    return { u, kind: kindOf(u), ag: u.agency_code ? `${u.agency_code} ${agName(u.agency_code)}` : (u.requested_name || (u.role === 'agency' ? '' : '본사')), last, n: c('n'), l: c('l'), p: c('p'), c: c('c'), total: e.length, st8: age(last) <= 7 ? 'hot' : age(last) <= 30 ? 'warm' : last ? 'cold' : 'none' };
+  });
+  const f = st.uaF || 'agency', q = (st.uaQ || '').trim();
+  const inF = (r) => f === 'all' || (f === 'agency' ? !['총관리자', '본사 담당자'].includes(r.kind) : f === 'hq' ? ['총관리자', '본사 담당자'].includes(r.kind) : r.st8 === f);
+  const list = rows.filter((r) => inF(r) && (!q || `${r.u.contact_name || ''}${r.u.email}${r.ag}`.includes(q)))
+    .sort((a, b) => st.uaSort === 'act' ? (b.total - a.total) || (age(a.last) - age(b.last)) : st.uaSort === 'name' ? (a.u.contact_name || '').localeCompare(b.u.contact_name || '') : (age(a.last) - age(b.last)) || (b.total - a.total));
+  const ag = rows.filter((r) => !['총관리자', '본사 담당자'].includes(r.kind));
+  const LBL = { hot: ['7일 내', 'ok'], warm: ['8~30일', 'todo'], cold: ['30일+', 'no'], none: ['접속 없음', 'gray'] };
+  const cnt = (k) => rows.filter((r) => (k === 'agency' ? !['총관리자', '본사 담당자'].includes(r.kind) : k === 'hq' ? ['총관리자', '본사 담당자'].includes(r.kind) : k === 'all' || r.st8 === k)).length;
+  const sel = st.uaUser && rows.find((r) => r.u.id === st.uaUser);
+  main.innerHTML = `<div class="ac">
+    <div class="iss-head"><div><h2>👤 사용자 활동</h2><p>사람별 접속·공지 확인·자료 열람·문의·댓글 · 최근 ${days}일 · <b>총관리자만 볼 수 있습니다</b></p></div>
+      <div class="iss-sort">${[7, 30, 90].map((d) => `<button type="button" class="${days === d ? 'on' : ''}" data-uad="${d}">${d}일</button>`).join('')}</div></div>
+    <div class="iss-stats ac-stats">
+      <div class="iss-stat"><b>${ag.length}</b><span>대리점 사용자</span></div>
+      <div class="iss-stat ing"><b>${ag.filter((r) => r.st8 === 'hot').length}</b><span>7일 내 접속</span></div>
+      <div class="iss-stat r"><b>${ag.filter((r) => r.total).length}</b><span>${days}일 내 활동 기록 있음</span></div>
+      <div class="iss-stat e"><b>${ag.filter((r) => r.st8 === 'cold' || r.st8 === 'none').length}</b><span>30일 넘게 미접속·접속 없음</span></div>
+    </div>
+    <div class="iss-tool"><div class="iss-chips">${[['agency', '대리점 사용자'], ['hq', '본사'], ['all', '전체'], ['hot', '7일 내'], ['warm', '8~30일'], ['cold', '30일+'], ['none', '접속 없음']].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-uaf="${k}">${l} <em>${cnt(k)}</em></button>`).join('')}</div>
+      <div class="iss-sort"><input type="search" id="uaQ" class="ac-q" placeholder="이름·이메일·대리점" value="${esc(q)}">${[['seen', '최근 접속순'], ['act', '활동 많은 순'], ['name', '이름순']].map(([k, l]) => `<button type="button" class="${(st.uaSort || 'seen') === k ? 'on' : ''}" data-uas="${k}">${l}</button>`).join('')}</div></div>
+    <div class="ua-wrap ${sel ? 'with' : ''}">
+    <div class="card ac-tbl-wrap"><table class="tbl ac-tbl ua-tbl"><thead><tr><th>사용자</th><th>대리점</th><th>최근 접속</th><th>공지 확인</th><th>자료 열람</th><th>글</th><th>댓글</th></tr></thead>
+      <tbody>${list.map((r) => `<tr data-uau="${r.u.id}" class="${sel && sel.u.id === r.u.id ? 'on' : ''}"><td><b>${esc(r.u.contact_name || '-')}</b> <small class="muted">${esc(r.kind)}</small><div class="muted small">${esc(r.u.email)}</div></td>
+        <td>${esc(r.ag || '-')}</td>
+        <td><span class="iss-st ${LBL[r.st8][1]}">${LBL[r.st8][0]}</span> <small class="muted">${r.last ? ago(r.last) : ''}</small></td>
+        <td>${r.n || '<span class="muted">0</span>'}</td><td>${r.l || '<span class="muted">0</span>'}</td><td>${r.p || '<span class="muted">0</span>'}</td><td>${r.c || '<span class="muted">0</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:28px">해당하는 사용자가 없습니다.</td></tr>'}</tbody></table></div>
+    ${sel ? `<div class="card ua-detail"><div class="ua-dh"><div><b>${esc(sel.u.contact_name || '-')}</b> <small class="muted">${esc(sel.kind)} · ${esc(sel.ag || '')}</small>
+        <div class="muted small">${esc(sel.u.email)} · 가입 ${fmt(sel.u.created_at).slice(0, 10)} · 최근 접속 ${sel.last ? fmt(sel.last) : '없음'}</div></div><button type="button" class="link" data-uax>닫기 ✕</button></div>
+      <div class="ua-tl">${(ev.get(sel.u.id) || []).sort((a, b) => (a.t < b.t ? 1 : -1)).slice(0, 100).map((x) => `<div class="ua-ev"><span class="ua-t">${fmt(x.t).slice(5, 16)}</span><span>${esc(x.l)}</span></div>`).join('') || `<p class="muted">최근 ${days}일 동안 기록된 활동이 없습니다.</p>`}</div></div>` : ''}
+    </div>
+    <p class="muted small">공지 확인·자료 열람은 대리점 계정만 기록됩니다(본사 계정은 접속·글·댓글만). 자료 열람은 같은 날 같은 자료를 여러 번 열어도 1번으로 셉니다. 기록은 각 기능이 생긴 뒤부터 쌓입니다.</p></div>`;
+  main.querySelectorAll('[data-uad]').forEach((b) => b.onclick = () => { st.uaDays = Number(b.dataset.uad); render(); });
+  main.querySelectorAll('[data-uaf]').forEach((b) => b.onclick = () => { st.uaF = b.dataset.uaf; render(); });
+  main.querySelectorAll('[data-uas]').forEach((b) => b.onclick = () => { st.uaSort = b.dataset.uas; render(); });
+  main.querySelectorAll('[data-uau]').forEach((tr) => tr.onclick = () => { st.uaUser = st.uaUser === tr.dataset.uau ? null : tr.dataset.uau; render(); });
+  main.querySelector('[data-uax]')?.addEventListener('click', () => { st.uaUser = null; render(); });
+  const qi = main.querySelector('#uaQ'); qi.onchange = () => { st.uaQ = qi.value; render(); };
+}
+
+// =====================================================================
 //  정산·지급 자료 (v17) — 본사 일괄 업로드 / 대리점 대표자만 열람
 // =====================================================================
 const DOC_KINDS = ['정산', '지급내역', '지급차감', '세금계산서', '기타'];
@@ -3346,7 +3418,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=d568c6a'), import('./docfill.js?v=d568c6a'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=05377eb'), import('./docfill.js?v=05377eb'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3497,7 +3569,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=d568c6a')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=05377eb')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4160,7 +4232,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=d568c6a');
+  const V = await import('./viewer.js?v=05377eb');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4302,7 +4374,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=d568c6a');
+    const V = await import('./viewer.js?v=05377eb');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

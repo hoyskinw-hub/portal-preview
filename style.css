@@ -1456,3 +1456,13 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .md td { min-width: 5.5em; vertical-align: top; }
 .md code { word-break: break-all; }
 @media (max-width: 640px) { .md { font-size: 14.5px; } .md h3 { font-size: 16px; } }
+
+/* 사용자 활동 (총관리자) */
+.ua-wrap.with { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ua-tbl tbody tr { cursor: pointer; }
+.ua-tbl tbody tr.on td { background: #eef4ff; }
+.ua-detail { padding: 14px 16px; position: sticky; top: 10px; max-height: 80vh; overflow: auto; }
+.ua-dh { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.ua-ev { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px dashed #edf0f5; font-size: 13.5px; line-height: 1.5; }
+.ua-t { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; width: 88px; }
+@media (max-width: 900px) { .ua-wrap.with { grid-template-columns: 1fr; } .ua-detail { position: static; max-height: none; } }
