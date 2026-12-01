@@ -1436,3 +1436,23 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .push-st { padding: 12px 14px; border-radius: 10px; background: #f3f4f6; margin: 8px 0 12px; font-size: 14px; }
 .push-st.on { background: #ecfdf3; color: #166534; }
 .push-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+/* 본문 가독성 (자료실·공지·FAQ 공통) */
+.md { font-size: 15px; line-height: 1.75; }
+.md > :first-child { margin-top: 0; }
+.md h3 { font-size: 17px; margin: 1.7em 0 .6em; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.md h3 em { font-style: normal; font-weight: 500; font-size: 13px; color: var(--muted); margin-left: 2px; }
+.md p + ul, .md p + ol { margin-top: .2em; }
+.md li { margin: .32em 0; }
+.md li > ul, .md li > ol { margin: .25em 0 .4em; }
+.md li > ul > li { margin: .18em 0; color: #3d4654; }
+.md ol > li::marker { font-weight: 700; color: var(--brand); }
+.md strong { color: #111827; }
+.md blockquote { padding: 10px 16px; margin: 1em 0; line-height: 1.65; }
+.md blockquote p { margin: .15em 0; }
+.md hr { margin: 1.8em 0; }
+.md table { margin: .9em 0 1.1em; }
+.md th { white-space: nowrap; }
+.md td { min-width: 5.5em; vertical-align: top; }
+.md code { word-break: break-all; }
+@media (max-width: 640px) { .md { font-size: 14.5px; } .md h3 { font-size: 16px; } }
