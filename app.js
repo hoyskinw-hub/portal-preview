@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=05377eb';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4c6e0a1';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3418,7 +3418,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=05377eb'), import('./docfill.js?v=05377eb'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=4c6e0a1'), import('./docfill.js?v=4c6e0a1'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3569,7 +3569,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=05377eb')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4c6e0a1')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3841,6 +3841,8 @@ async function viewOnboard(main) {
   }
   const { types, docs, files } = await loadOnboard(app.id);
   const editable = ['draft', 'revise'].includes(app.status);
+  const canFix = ['submitted', 'approved'].includes(app.status);   // 제출·검토 완료 뒤에도 카드에서 바로 [수정] → 작성 중으로 되돌리고 편집
+  const fixBtn = (key, label = '✏️ 수정') => canFix ? `<button class="btn small ${states.find((x) => x.t.key === key)?.hq === 'revise' ? 'primary' : ''}" data-fix="${key}">${label}</button>` : '';
   const infoDoc = docs.find((x) => x.doc_key === 'apply');
   if (st.obEdit === 'apply' && editable) return viewInfoEdit(main, app, infoDoc);
   const info = infoDoc?.data || {};
@@ -3867,7 +3869,7 @@ async function viewOnboard(main) {
       <div class="ob-desc">${esc(x.t.description)}</div></div>${docChip(x, editable)}</div>
     ${x.hq === 'revise' && x.doc?.revise_note ? `<div class="ob-note">보완 사유: ${esc(x.doc.revise_note)}</div>` : ''}`;
   const art = (x, n, body) => x ? `<article class="ob-doc ${x.hq === 'revise' ? 'rev' : ''}" data-k="${esc(x.t.key)}">${head(x, '', n)}<div class="ob-doc-body">${body}</div></article>` : '';
-  const upBody = (x) => `${commonFilesHtml(x.files, editable)}${editable ? `<label class="btn small ob-up">＋ 파일 첨부<input type="file" multiple accept="image/*,.pdf" hidden data-up></label>` : ''}`;
+  const upBody = (x) => `${commonFilesHtml(x.files, editable)}${editable ? `<label class="btn small ob-up">＋ 파일 첨부<input type="file" multiple accept="image/*,.pdf" hidden data-up></label>` : fixBtn(x.t.key, '✏️ 수정 (파일 바꾸기)')}`;
   const yes = noticeYes(S.notice?.doc?.data).filter(Boolean).length;
   const items = mailItems(info);
 
@@ -3883,9 +3885,9 @@ async function viewOnboard(main) {
 
     <div class="ob-docs">
       ${art(S.apply, 1, `${S.apply.doc ? `<div class="ob-sum">${esc(info.corp_type || '')}사업자 · ${esc(info.agency || '')} · 대표 ${esc(info.rep || '')} · 연대보증인 ${esc(info.g_name || '-')}</div>` : ''}
-        ${editable ? `<button class="btn ${S.apply.done ? '' : 'primary'} small" data-info>${S.apply.doc ? '내용 수정' : '작성하기'}</button>` : ''}`)}
+        ${editable ? `<button class="btn ${S.apply.done ? '' : 'primary'} small" data-info>${S.apply.doc ? '내용 수정' : '작성하기'}</button>` : fixBtn('apply')}`)}
       ${art(S.notice, 2, `${S.notice.doc ? `<div class="ob-sum ${yes ? 'bad' : ''}">${yes ? `⚠ "예" ${yes}개 — 본사 담당자와 상의가 필요합니다.` : '7개 문항 모두 "아니오"'}</div>` : ''}
-        ${editable ? `<button class="btn ${S.notice.done ? '' : 'primary'} small" data-notice>${S.notice.doc ? '다시 확인' : '확인하기'}</button>` : ''}
+        ${editable ? `<button class="btn ${S.notice.done ? '' : 'primary'} small" data-notice>${S.notice.doc ? '다시 확인' : '확인하기'}</button>` : fixBtn('notice')}
         <button class="btn small" data-npdf>📄 원본 양식(PDF) 출력</button>`)}
       <article class="ob-doc"><div class="ob-doc-head"><span class="ob-num">3</span><div class="ob-doc-t"><b>서류 자동 작성 · 출력</b>
           <div class="ob-desc">기본 정보가 원본 양식에 채워진 PDF를 내려받아 출력하고 날인합니다.</div></div></div>
@@ -3905,7 +3907,7 @@ async function viewOnboard(main) {
       ${art(S.mail, 5, `<div class="ob-mail">${items.filter((x) => !x.group).length}종 · <b>${esc(obMailTo())}</b></div>
         ${S.mail.doc?.data?.sent ? `<div class="ob-sum">${esc(S.mail.doc.data.date || '')} 발송${S.mail.doc.data.tracking ? ` · 등기번호 ${esc(S.mail.doc.data.tracking)}` : ''}</div>` : ''}
         <button class="btn small" data-mlist ${S.apply.doc ? '' : 'disabled'}>🖨 발송 목록 출력 (동봉용)</button>
-        ${editable ? `<button class="btn small ${S.mail.done ? '' : 'primary'}" data-mail>${S.mail.done ? '발송 정보 수정' : '발송했어요'}</button>` : ''}`)}
+        ${editable ? `<button class="btn small ${S.mail.done ? '' : 'primary'}" data-mail>${S.mail.done ? '발송 정보 수정' : '발송했어요'}</button>` : fixBtn('mail')}`)}
     </div>
 
     ${editable ? `<div class="ob-submit"><div>${canSubmit ? '필수 단계가 모두 끝났습니다.' : `필수 단계 ${req.length - ready}개가 남았습니다: ${req.filter((x) => !x.done).map((x) => esc(x.t.title)).join(', ')}`}</div>
@@ -3937,6 +3939,18 @@ async function viewOnboard(main) {
   });
   const on = (sel, fn) => main.querySelectorAll(sel).forEach((b) => b.onclick = fn);
   on('[data-info]', () => { st.obEdit = 'apply'; render(); });
+  // 카드의 [수정]: 작성 중으로 되돌린 뒤 그 서류를 바로 열기
+  main.querySelectorAll('[data-fix]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`${app.status === 'approved' ? '본사 검토가 끝난 신청입니다. ' : ''}수정하면 신청이 '작성 중'으로 돌아갑니다.\n고친 뒤 아래 [본사에 제출]을 다시 눌러야 본사가 확인합니다. 진행할까요?`)) return;
+    const { error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id);
+    if (e) return fail(/진행 상태/.test(e.message) ? new Error('지금은 수정으로 되돌릴 수 없습니다. 본사 담당자에게 문의해 주세요.') : e);
+    const k = b.dataset.fix;
+    if (k === 'apply') { st.obEdit = 'apply'; return render(); }
+    await render();
+    if (k === 'notice') main.querySelector('[data-notice]')?.click();
+    else if (k === 'mail') main.querySelector('[data-mail]')?.click();
+    else toast('수정할 수 있습니다. 파일을 지우거나 새로 첨부한 뒤 다시 제출해 주세요.');
+  });
   on('[data-notice]', () => noticeDialog(app, S.notice.doc));
   on('[data-mail]', () => mailDialog(app, S.mail.doc));
   const ro = main.querySelector('#obReopen');
@@ -4232,7 +4246,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=05377eb');
+  const V = await import('./viewer.js?v=4c6e0a1');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4374,7 +4388,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=05377eb');
+    const V = await import('./viewer.js?v=4c6e0a1');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
