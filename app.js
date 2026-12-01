@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0fcd56b';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=d568c6a';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -265,6 +265,7 @@ function renderAuth(mode) {
         <label class="field"><span class="nm-lbl">직원명 <small>(본인 이름)</small></span><input type="text" name="contact_name" required autocomplete="off" placeholder="가입하는 분의 실명"></label>
         <label class="field"><span>연락처</span><input type="tel" name="phone"></label>
       </div>
+      <label class="field sales-rep" hidden><span>KICC 영업담당자 이름 <small>(개설 서류를 받을 본사 담당자)</small></span><input type="text" name="sales_rep" maxlength="20" autocomplete="off" placeholder="예) 홍길동"></label>
       <label class="field"><span>이메일 (아이디)</span><input type="email" name="email" required autocomplete="email"></label>
       <label class="field"><span>비밀번호 <small>(8자 이상)</small></span><input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
       <label class="field"><span>비밀번호 확인</span><input type="password" name="password2" minlength="8" required autocomplete="new-password"></label>
@@ -290,6 +291,7 @@ function renderAuth(mode) {
       : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 본사 승인 후 개설 서류를 작성합니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
     app.querySelector('.code-req').textContent = r === 'staff' ? '(직원은 필수)' : r === 'prospect' ? '(없으면 비움)' : '(아시면)';
     app.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
+    const sr = app.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
   });
   const f = app.querySelector('#f'); if (!f) return;
   if (mode === 'login' && safeLS.get(SAVED_ID_KEY)) setTimeout(() => f.password?.focus(), 0);
@@ -309,7 +311,7 @@ function renderAuth(mode) {
           email: v.email, password: v.password,
           options: { emailRedirectTo: location.origin + location.pathname,
             data: { requested_name: v.requested_name.trim(), requested_code: v.requested_code.trim(), requested_role: ['owner', 'prospect'].includes(v.requested_role) ? v.requested_role : 'staff',
-                    contact_name: v.contact_name.trim(), phone: v.phone.trim(), privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } },
+                    contact_name: v.contact_name.trim(), phone: v.phone.trim(), ...(v.requested_role === 'prospect' ? { sales_rep: String(v.sales_rep || '').trim() } : {}), privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } },
         });
         if (error) throw new Error(kor(error.message));
         if (!data.session) renderAuth('sent');
@@ -1106,7 +1108,7 @@ async function viewUsers(main) {
   const roleSel = (r) => `<select class="rl"><option value="staff" ${r !== 'owner' && r !== 'manager' ? 'selected' : ''}>직원</option><option value="owner" ${r === 'owner' ? 'selected' : ''}>대표자</option>${isSuper() ? `<option value="prospect" ${r === 'prospect' ? 'selected' : ''}>신규 대리점</option><option value="manager" ${r === 'manager' ? 'selected' : ''}>본사 담당자</option>` : ''}</select>`;
   const managers = users.filter((u) => u.role === 'manager' && u.status === 'approved');
   const prospects = users.filter((u) => u.role === 'prospect' && u.status === 'approved');
-  const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>`;
+  const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}${u.requested_role === 'prospect' ? ` · 영업담당 <b>${esc(u.sales_rep || '미입력')}</b>` : ''}</div>`;
   main.innerHTML = `
     <div class="bar"><h2>가입 승인</h2></div>
     <div class="card"><table class="tbl"><thead><tr><th>신청자</th><th>적어낸 대리점</th><th>연결할 대리점</th><th>구분</th><th></th></tr></thead><tbody>
@@ -1472,8 +1474,9 @@ function bindNameEdit(root, users) {
     const u = users.find((x) => x.id === b.dataset.ename); if (!u) return;
     modal('이름·연락처 수정', `<p class="hint">${esc(u.email)}</p>
       <label class="field"><span>이름 <small>(대표자·직원 본인 실명)</small></span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(u.contact_name || '')}"></label>
-      <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(u.phone || '')}"></label>`, async (v) => {
-      const { error } = await sb.from('profiles').update({ contact_name: v.name.trim(), phone: v.phone.trim() }).eq('id', u.id);
+      <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(u.phone || '')}"></label>
+      ${u.requested_role === 'prospect' ? `<label class="field"><span>KICC 영업담당자 <small>(개설 서류 받는 사람)</small></span><input type="text" name="rep" maxlength="20" value="${esc(u.sales_rep || '')}"></label>` : ''}`, async (v) => {
+      const { error } = await sb.from('profiles').update({ contact_name: v.name.trim(), phone: v.phone.trim(), ...(v.rep !== undefined ? { sales_rep: v.rep.trim() } : {}) }).eq('id', u.id);
       if (error) throw error; toast('저장했습니다.'); render();
     });
   });
@@ -3220,6 +3223,10 @@ const OB_STEPS = [['draft', '서류 작성'], ['submitted', '제출·본사 검�
 const OB_LABEL = { draft: '작성 중', submitted: '검토 대기', revise: '보완 요청', approved: '검토 완료', issued: '코드 발급' };
 const obStepIdx = (s) => ({ draft: 0, revise: 0, submitted: 1, approved: 2, issued: 3 }[s] ?? 0);
 const MAIL_TO = cfg.MAIL_TO || '(04513) 서울특별시 중구 세종대로 39, 대한상공회의소 7층 한국정보통신㈜ 채널영업2팀';
+// 신규 대리점 개설 서류는 가입 때 적은 KICC 영업담당자 앞으로 (없으면 기본 받는 곳)
+const MAIL_BASE = cfg.MAIL_BASE || '(04513) 서울특별시 중구 세종대로 39, 대한상공회의소 7층 한국정보통신㈜';
+let obRep = '';
+const obMailTo = () => (obRep ? `${MAIL_BASE} ${obRep} 앞` : MAIL_TO);
 
 // ---------- 기본 정보(개설 신청서) 입력 항목: 원본 신청서 순서 그대로 ----------
 const OB_INFO = [
@@ -3339,7 +3346,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=0fcd56b'), import('./docfill.js?v=0fcd56b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=d568c6a'), import('./docfill.js?v=d568c6a'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3490,7 +3497,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0fcd56b')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=d568c6a')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -3646,7 +3653,7 @@ function printMailList(info, app, received = null) {
     <table class="info"><tr><th>상호</th><td>${esc(info.agency || '')}</td><th>대표자</th><td>${esc(info.rep || '')}</td></tr>
       <tr><th>사업자번호</th><td>${esc(info.bizno || '')}</td><th>신청번호</th><td>${app.id} (${esc(info.corp_type || '')}사업자)</td></tr></table>
     <table class="l"><tr><th>No</th><th>서류</th><th>부수</th><th>비고</th><th>${received ? '수령' : '동봉'}</th></tr>${rows}</table>
-    <div class="to"><b>보내실 곳</b><br>${esc(MAIL_TO)}<br>※ 개인정보가 포함된 서류(신분증·등본·인감증명서 등)는 파트너센터에 올리지 말고 이 목록과 함께 우편으로만 보내 주세요.<br>※ 계약서는 보관용 부수 모두 첫 장 계인, 쪽 사이 간인, 서명란 날인을 해 주세요. 본사 날인 후 대리점(·연대보증인) 보관용을 돌려드립니다.</div>
+    <div class="to"><b>보내실 곳</b><br>${esc(obMailTo())}<br>※ 개인정보가 포함된 서류(신분증·등본·인감증명서 등)는 파트너센터에 올리지 말고 이 목록과 함께 우편으로만 보내 주세요.<br>※ 계약서는 보관용 부수 모두 첫 장 계인, 쪽 사이 간인, 서명란 날인을 해 주세요. 본사 날인 후 대리점(·연대보증인) 보관용을 돌려드립니다.</div>
     </body></html>`);
   w.document.close();
 }
@@ -3740,7 +3747,7 @@ function noticeDialog(app, doc) {
 }
 function mailDialog(app, doc) {
   const d = doc?.data || {};
-  modal('원본 서류 우편 발송', `<p class="hint">발송 목록의 서류를 모두 넣어 아래 주소로 보내 주세요.<br><b>${esc(MAIL_TO)}</b></p>
+  modal('원본 서류 우편 발송', `<p class="hint">발송 목록의 서류를 모두 넣어 아래 주소로 보내 주세요.<br><b>${esc(obMailTo())}</b></p>
     <div class="row2"><label class="field"><span>발송일</span><input type="date" name="date" required value="${esc(d.date || new Date().toISOString().slice(0, 10))}"></label>
     <label class="field"><span>등기·택배 번호 <small>(선택)</small></span><input type="text" name="tracking" value="${esc(d.tracking || '')}"></label></div>
     <label class="field ob-check"><input type="checkbox" name="sent" value="1" required ${d.sent ? 'checked' : ''}> 발송 목록의 서류를 모두 넣어 보냈습니다.</label>`,
@@ -3753,6 +3760,7 @@ function mailDialog(app, doc) {
 
 // ---------- 신규 대리점 화면 ----------
 async function viewOnboard(main) {
+  obRep = (me.sales_rep || '').trim();
   let { data: app, error } = await sb.from('onboard_apps').select('*').eq('user_id', me.id).maybeSingle();
   if (error) throw error;
   if (!app) {
@@ -3822,7 +3830,7 @@ async function viewOnboard(main) {
           : '<div class="muted">① 기본 정보를 먼저 저장하면 내려받을 수 있습니다.</div>'}</div></article>
       ${['biz_reg', 'bankbook', 'lease'].map((k, i) => S[k] && (k !== 'lease' || info.own === '임차' || S[k].files.length) ? art(S[k], `4-${i + 1}`, upBody(S[k])) : '').join('')}
       <div class="ob-banner warn ob-sens">🔒 <b>신분증·주민등록등본·인감증명서·재산세 과세증명서·법인 서류</b>는 개인정보 보호를 위해 파트너센터에 올리지 마세요. 아래 발송 목록에 따라 <b>우편으로만</b> 받습니다.</div>
-      ${art(S.mail, 5, `<div class="ob-mail">${items.filter((x) => !x.group).length}종 · <b>${esc(MAIL_TO)}</b></div>
+      ${art(S.mail, 5, `<div class="ob-mail">${items.filter((x) => !x.group).length}종 · <b>${esc(obMailTo())}</b></div>
         ${S.mail.doc?.data?.sent ? `<div class="ob-sum">${esc(S.mail.doc.data.date || '')} 발송${S.mail.doc.data.tracking ? ` · 등기번호 ${esc(S.mail.doc.data.tracking)}` : ''}</div>` : ''}
         <button class="btn small" data-mlist ${S.apply.doc ? '' : 'disabled'}>🖨 발송 목록 출력 (동봉용)</button>
         ${editable ? `<button class="btn small ${S.mail.done ? '' : 'primary'}" data-mail>${S.mail.done ? '발송 정보 수정' : '발송했어요'}</button>` : ''}`)}
@@ -3914,6 +3922,7 @@ async function viewOnboardDetail(main) {
   if (error) throw error;
   if (!app) { st.obId = null; return render(); }
   const { types, docs, files } = await loadOnboard(app.id);
+  obRep = ((await sb.from('profiles').select('sales_rep').eq('id', app.user_id).maybeSingle()).data?.sales_rep || '').trim();
   if (st.obEdit === 'apply' && app.status !== 'issued') return viewInfoEdit(main, app, docs.find((x) => x.doc_key === 'apply'));
   const info = docs.find((x) => x.doc_key === 'apply')?.data || {};
   const states = types.map((t) => ({ t, ...docState(t, docs, files, info) }));
@@ -4151,7 +4160,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=0fcd56b');
+  const V = await import('./viewer.js?v=d568c6a');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4293,7 +4302,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=0fcd56b');
+    const V = await import('./viewer.js?v=d568c6a');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
