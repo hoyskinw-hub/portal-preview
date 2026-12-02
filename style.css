@@ -1469,13 +1469,13 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 
 /* ---------- 자료실 목록: 넓은 카드 (표지 · 요약 · 종류/파일 · 바로 보기/받기) ---------- */
 .prows { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
-.prow { display: grid; grid-template-columns: 92px 1fr auto; gap: 16px; align-items: center; background: #fff; border-radius: 12px;
+.prow { display: grid; grid-template-columns: 176px 1fr auto; gap: 16px; align-items: center; background: #fff; border-radius: 12px;
   box-shadow: var(--shadow); padding: 12px 16px 12px 12px; cursor: pointer; transition: transform .12s, box-shadow .12s; }
 .prow:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16,24,40,.08); }
-.pr-thumb { width: 92px; height: 120px; border-radius: 8px; background: linear-gradient(160deg, #f1f4f9, #e4e9f1); border: 1px solid var(--line);
+.pr-thumb { width: 176px; aspect-ratio: 16 / 10; height: auto; border-radius: 8px; background: linear-gradient(160deg, #f1f4f9, #e4e9f1); border: 1px solid var(--line);
   display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.pr-thumb.has { background: #fff; }
-.pr-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.pr-thumb.has { background: #f4f6fa; }
+.pr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }   /* 표지 전체가 보이게 (잘라내지 않음) */
 .pr-ph { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 26px; }
 .pr-ph small { font-size: 10.5px; font-weight: 700; color: #7b8697; letter-spacing: .04em; }
 .pr-body { min-width: 0; }
@@ -1499,8 +1499,8 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .section-title.lib-sub { cursor: pointer; }
 .section-title.lib-sub:hover { color: var(--brand); }
 @media (max-width: 640px) {
-  .prow { grid-template-columns: 64px 1fr; gap: 12px; padding: 10px; }
-  .pr-thumb { width: 64px; height: 84px; }
+  .prow { grid-template-columns: 112px 1fr; gap: 12px; padding: 10px; }
+  .pr-thumb { width: 112px; }
   .pr-ph { font-size: 20px; }
   .pr-act { grid-column: 1 / -1; flex-direction: row; }
   .pr-act .btn { flex: 1; }
