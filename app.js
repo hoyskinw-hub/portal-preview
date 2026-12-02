@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=86ce2df';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=22d4d35';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -1741,11 +1741,15 @@ async function loadLib() {
   const [{ data: cats, error: e1 }, { data: pages, error: e2 }, { data: files }] = await Promise.all([
     sb.from('lib_categories').select('*').order('sort').order('id'),
     sb.from('lib_pages').select('id,category_id,title,icon,sort,updated_at,created_at,author_name,featured,summary,body').order('sort').order('id'),
-    sb.from('common_files').select('page_id,file_name').not('page_id', 'is', null),
+    sb.from('common_files').select('id,page_id,file_name,storage_path').not('page_id', 'is', null).order('id'),
   ]);
   if (e1) throw e1; if (e2) throw e2;
-  const fileNames = new Map(); (files || []).forEach((f) => { if (!fileNames.has(f.page_id)) fileNames.set(f.page_id, []); fileNames.get(f.page_id).push(f.file_name); });
-  return { cats, pages, fileNames };
+  const fileNames = new Map(), pageFiles = new Map();
+  (files || []).forEach((f) => {
+    if (!fileNames.has(f.page_id)) { fileNames.set(f.page_id, []); pageFiles.set(f.page_id, []); }
+    fileNames.get(f.page_id).push(f.file_name); pageFiles.get(f.page_id).push(f);
+  });
+  return { cats, pages, fileNames, pageFiles };
 }
 const catChildren = (cats, pid) => cats.filter((c) => (c.parent_id ?? null) === (pid ?? null));
 function catPath(cats, id) {
@@ -1876,8 +1880,8 @@ function libProdView(el, lib) {
     <div class="lib-head"><h2>${x.i === 'N' ? '<span class="nv-dot">N</span>' : x.i} ${esc(x.n)} 자료 모아 보기</h2><p class="muted">매뉴얼·소개·프로모션을 한 화면에 모았습니다.</p></div>
     ${libProdChips(lib, x.k)}
     ${x.k === 'connect' ? '<div class="nv-banner" id="nvGo"><span class="nv-logo">N</span><div><b>네이버 커넥트 기능·업데이트</b><span>커넥트 기능 검색과 버전별 업데이트 내역</span></div><em>바로 가기 ›</em></div>' : ''}
-    ${groups.map((g) => `<h3 class="section-title">${esc(g.c.name)} <span class="muted">${g.ps.length}</span></h3>${pageCards(g.ps)}<div style="height:14px"></div>`).join('') || '<div class="card empty">자료가 없습니다.</div>'}`;
-  bindCrumbs(el); bindPageCards(el); bindProdChips(el);
+    ${groups.map((g) => `<h3 class="section-title">${esc(g.c.name)} <span class="muted">${g.ps.length}</span></h3>${pageRows(g.ps, lib)}`).join('') || '<div class="card empty">자료가 없습니다.</div>'}`;
+  bindCrumbs(el); bindPageRows(el, lib); bindProdChips(el);
   const nv = el.querySelector('#nvGo'); if (nv) nv.onclick = () => { Object.assign(st, { libCat: 'naver', libProd: null }); render(); };
 }
 
@@ -1923,23 +1927,104 @@ async function viewLibrary(main) {
 function treeHtml(lib, pid, depth) {
   return catChildren(lib.cats, pid).map((c) => {
     const open = libOpen.has(c.id);
-    const kids = catChildren(lib.cats, c.id), pages = lib.pages.filter((p) => p.category_id === c.id).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
-    const hasKids = kids.length || pages.length;
+    const kids = catChildren(lib.cats, c.id), hasKids = kids.length > 0;   // 자료 목록은 오른쪽에만 (왼쪽은 분류·개수만)
     const lead = depth === 0 ? numBadge(topNo(lib.cats, c.id)) : '';
     return `<div class="tnode d${Math.min(depth, 2)}">
       <div class="trow cat d${Math.min(depth, 2)} ${st.libCat === c.id && !st.libPage ? 'on' : ''}" data-tcat="${c.id}">
         ${lead}<span class="tn">${esc(c.name)}</span>
         <span class="tc">${catPageCount(lib.cats, lib.pages, c.id) || ''}</span><span class="tw">${hasKids ? (open ? '▾' : '▸') : ''}</span></div>
-      ${open && hasKids ? `<div class="tkids">${treeHtml(lib, c.id, depth + 1)}${pages.map((p) => `<div class="trow page ${st.libPage === p.id ? 'on' : ''}" data-tpage="${p.id}">
-        <span class="tn">${p.featured ? '<span class="tstar">★</span>' : ''}${esc(p.title)}</span></div>`).join('')}</div>` : ''}
+      ${open && hasKids ? `<div class="tkids">${treeHtml(lib, c.id, depth + 1)}</div>` : ''}
     </div>`;
   }).join('');
 }
 
+// NEW: 7일 안에 등록 · UP: 7일 안에 내용 수정(분류 이동은 수정 아님 — v29)
+const libBadge = (p) => p.created_at && daysAgo(p.created_at) < 7 ? ' <span class="new">NEW</span>'
+  : p.updated_at && daysAgo(p.updated_at) < 7 && (new Date(p.updated_at) - new Date(p.created_at)) > 864e5 ? ' <span class="new upd">UP</span>' : '';
 function pageCards(pages, cats) {
   return `<div class="pcards">${pages.map((p) => `<div class="pcard" data-goto-page="${p.id}">
-    <div class="pc-t">${p.featured ? '<span class="star">⭐</span>' : ''}${esc(p.title)}${p.created_at && daysAgo(p.created_at) < 7 ? ' <span class="new">NEW</span>' : p.updated_at && daysAgo(p.updated_at) < 7 ? ' <span class="new upd">UP</span>' : ''}</div>
-    <div class="pc-m">${cats ? esc(catPath(cats, p.category_id).map((c) => c.name).join(' › ')) + ' · ' : ''}${fmt(p.updated_at).slice(0, 10)}</div></div>`).join('')}</div>`;
+    <div class="pc-t">${p.featured ? '<span class="star">⭐</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
+    <div class="pc-m">${cats ? esc(catPath(cats, p.category_id).map((c) => c.name).join(' › ')) : esc(libSummary(p))}</div></div>`).join('')}</div>`;
+}
+
+// ---------- 자료 목록 (넓은 카드: 표지 · 요약 · 종류/파일 정보 · 바로 보기/받기) ----------
+const LIB_KINDS = [
+  ['manual', '매뉴얼', ['매뉴얼', '가이드', '설명서', '사용법', '설치', '설정', '교육', '방법', 'otp']],
+  ['promo', '프로모션', ['프로모션', '이벤트', '인센티브', '지원금', '할인', '혜택']],
+  ['form', '양식', ['양식', '서식', '신청서', '의뢰서', '동의서', '계약서']],
+  ['policy', '정책', ['정책', '수수료', '규정', '기준']],
+  ['intro', '소개', ['소개', '제안서', '브로슈어', '리플렛', '카탈로그', '안내']],
+];
+function libKindOf(p) {
+  for (const src of [p.title, p.summary]) {
+    const t = isNorm(src || '');
+    const k = LIB_KINDS.find(([, , kw]) => kw.some((w) => t.includes(w)));
+    if (k) return k;
+  }
+  return ['etc', '기타', []];
+}
+const libSummary = (p) => (p.summary || String(p.body || '').split('\n').map((l) => l.replace(/^[#>*\-\s_]+|[*_`]/g, '').trim()).find((l) => l.length > 4) || '').slice(0, 120);
+const extOf = (n) => (/\.([a-z0-9]+)$/i.exec(n || '')?.[1] || '').toUpperCase();
+let libThumbUrl = new Map(), libThumbAt = 0;
+async function libSign(paths) {
+  if (Date.now() - libThumbAt > 50 * 60 * 1000) { libThumbUrl = new Map(); libThumbAt = Date.now(); }
+  const need = [...new Set(paths)].filter((x) => x && !libThumbUrl.has(x));
+  if (need.length) {
+    const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
+    (data || []).forEach((d) => libThumbUrl.set(d.path, d.signedUrl || ''));
+  }
+}
+function pageRows(pages, lib, cats) {
+  return `<div class="prows">${pages.map((p) => {
+    const fs = lib.pageFiles?.get(p.id) || [], [kk, kn] = libKindOf(p), sum = libSummary(p);
+    const exts = [...new Set(fs.map((f) => extOf(f.file_name)).filter(Boolean))];
+    const one = fs.length === 1 ? fs[0] : null;
+    return `<div class="prow" data-goto-page="${p.id}">
+      <div class="pr-thumb" data-thumb="${p.id}"><span class="pr-ph">${esc(p.icon || '📄')}<small>${esc(exts[0] || '글')}</small></span></div>
+      <div class="pr-body">
+        <div class="pr-t">${p.featured ? '<span class="star">⭐</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
+        ${sum ? `<div class="pr-s">${esc(sum)}</div>` : ''}
+        <div class="pr-chips"><span class="kchip k-${kk}">${kn}</span>
+          ${exts.map((e) => `<span class="fchip">${esc(e)}</span>`).join('')}
+          ${fs.length > 1 ? `<span class="fchip">파일 ${fs.length}개</span>` : ''}<span class="fchip pages" data-pages="${p.id}" hidden></span>
+          ${cats ? `<span class="pr-path">${esc(catPath(cats, p.category_id).map((c) => c.name).join(' › '))}</span>` : ''}</div>
+      </div>
+      <div class="pr-act">${one ? `<button type="button" class="btn small primary" data-pv="${p.id}">바로 보기</button><button type="button" class="btn small" data-pdl="${p.id}">받기</button>`
+        : `<button type="button" class="btn small ${fs.length ? 'primary' : ''}">${fs.length ? `자료 ${fs.length}개 보기` : '내용 보기'} ›</button>`}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+function bindPageRows(root, lib) {
+  bindPageCards(root);
+  const fileOf = (id) => (lib.pageFiles?.get(Number(id)) || [])[0];
+  const seen = (id) => { if (!isAdmin()) sb.from('lib_views').insert({ page_id: Number(id) }).then(() => {}); };
+  root.querySelectorAll('[data-pv]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const f = fileOf(b.dataset.pv); if (!f) return; seen(b.dataset.pv); openPreview(f.storage_path, f.file_name); });
+  root.querySelectorAll('[data-pdl]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation(); const f = fileOf(b.dataset.pdl); if (!f) return; seen(b.dataset.pdl);
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(f.storage_path, 120, { download: f.file_name });
+    if (error) return fail(error); window.location.href = data.signedUrl;
+  });
+  // 표지·쪽수 (색인에 있는 것만 — 없으면 아이콘 그대로)
+  loadLibIndex().then(async (idx) => {
+    const byPath = new Map((idx?.files || []).map((f) => [f.path, f]));
+    const boxes = [...root.querySelectorAll('[data-thumb]')];
+    const want = boxes.map((b) => ({ b, fs: (lib.pageFiles?.get(Number(b.dataset.thumb)) || []).map((f) => byPath.get(f.storage_path)).filter(Boolean) }));
+    want.forEach(({ b, fs }) => {
+      const n = fs.reduce((s, f) => s + (f.n || 0), 0), el = root.querySelector(`[data-pages="${b.dataset.thumb}"]`);
+      if (el && n > 1) { el.textContent = `${n}쪽`; el.hidden = false; }
+    });
+    await libSign(want.map(({ fs }) => fs.find((f) => f.thumb)?.thumb));
+    want.forEach(({ b, fs }) => {
+      const u = libThumbUrl.get(fs.find((f) => f.thumb)?.thumb);
+      if (u) { const img = new Image(); img.alt = ''; img.loading = 'lazy'; img.onload = () => { b.innerHTML = ''; b.appendChild(img); b.classList.add('has'); }; img.src = u; }
+    });
+  }).catch(() => {});
+}
+function libKindChips(pages) {
+  const cnt = new Map(); pages.forEach((p) => { const [k, n] = libKindOf(p); cnt.set(k, { n, c: (cnt.get(k)?.c || 0) + 1 }); });
+  if (cnt.size < 2) return '';
+  const order = [...LIB_KINDS.map(([k]) => k), 'etc'].filter((k) => cnt.has(k));
+  return `<div class="lib-kinds"><button type="button" class="chip ${!st.libKind ? 'on' : ''}" data-kind="">전체 <small>${pages.length}</small></button>${order.map((k) => `<button type="button" class="chip ${st.libKind === k ? 'on' : ''}" data-kind="${k}">${cnt.get(k).n} <small>${cnt.get(k).c}</small></button>`).join('')}</div>`;
 }
 function bindPageCards(root) {
   root.querySelectorAll('[data-goto-page]').forEach((el) => el.onclick = () => { Object.assign(st, { libPage: Number(el.dataset.gotoPage), libQ: '', libProd: null }); render(); });
@@ -1987,16 +2072,24 @@ function bindCrumbs(el) {
 function libCatView(el, lib) {
   const c = lib.cats.find((x) => x.id === st.libCat);
   if (!c) { st.libCat = null; return libHomeView(el, lib); }
-  const kids = catChildren(lib.cats, c.id), pages = lib.pages.filter((p) => p.category_id === c.id).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+  if (st.libKindCat !== c.id) { st.libKind = null; st.libKindCat = c.id; }
+  const kids = catChildren(lib.cats, c.id);
+  const ord = (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort || 0) - (b.sort || 0) || String(b.updated_at).localeCompare(String(a.updated_at));
+  const under = (id) => { const ids = new Set([id]); const add = (x) => catChildren(lib.cats, x).forEach((k) => { ids.add(k.id); add(k.id); }); add(id); return lib.pages.filter((p) => ids.has(p.category_id)); };
+  const allPages = under(c.id), keep = (p) => !st.libKind || libKindOf(p)[0] === st.libKind;
+  const pages = lib.pages.filter((p) => p.category_id === c.id && keep(p)).sort(ord);
+  const groups = kids.map((k) => ({ k, ps: under(k.id).filter(keep).sort(ord) })).filter((g) => g.ps.length);
   el.innerHTML = `${crumbs(lib, c.parent_id)}
     <div class="lib-head"><h2>${c.parent_id ? '' : numBadge(topNo(lib.cats, c.id), true)} ${esc(c.name)}</h2>
       ${isSuper() ? `<div class="lib-actions"><button class="btn small primary" id="addPage">+ 페이지</button>
         ${!c.parent_id ? '<button class="btn small" id="addSub">+ 하위 분류</button>' : ''}
         <button class="btn small" id="editCat">분류 편집</button><button class="btn small danger" id="delCat">분류 삭제</button></div>` : ''}</div>
-    ${kids.length ? `<div class="ccards">${kids.map((k) => `<div class="ccard sub" data-goto-cat="${k.id}">
-      <div class="cc-t">${esc(k.name)}</div><div class="cc-m">자료 ${catPageCount(lib.cats, lib.pages, k.id)}개</div></div>`).join('')}</div>` : ''}
-    ${pages.length ? pageCards(pages) : (kids.length ? '' : '<div class="card empty">이 분류에 아직 자료가 없습니다.</div>')}`;
-  bindCrumbs(el); bindPageCards(el);
+    ${libKindChips(allPages)}
+    ${pages.length ? pageRows(pages, lib) : ''}
+    ${groups.map((g) => `<h3 class="section-title lib-sub" data-goto-cat="${g.k.id}">${esc(g.k.name)} <span class="muted">${g.ps.length}</span> <small class="muted">›</small></h3>${pageRows(g.ps, lib)}`).join('')}
+    ${!pages.length && !groups.length ? `<div class="card empty">${allPages.length ? '이 종류의 자료가 없습니다.' : '이 분류에 아직 자료가 없습니다.'}</div>` : ''}`;
+  bindCrumbs(el); bindPageRows(el, lib);
+  el.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => { st.libKind = b.dataset.kind || null; render(); });
   el.querySelectorAll('[data-goto-cat]').forEach((k) => k.onclick = () => { st.libCat = Number(k.dataset.gotoCat); render(); });
   if (isSuper()) {
     el.querySelector('#addPage').onclick = () => { st.libEdit = { page: 'new', cat: c.id }; render(); };
@@ -2506,6 +2599,7 @@ async function viewLibEdit(main, lib) {
         main.querySelector('#prog').textContent = `파일 ${i + 1}/${newFiles.length} 올리는 중…`;
         await uploadCommon(newFiles[i], { page_id: id });
       }
+      if (newFiles.length && !isNewP) await sb.from('lib_pages').update({ updated_at: new Date().toISOString() }).eq('id', id);
       toast(isNewP ? '페이지를 등록했습니다.' : '저장했습니다.');
       Object.assign(st, { libEdit: null, libPage: id }); render();
     } catch (err) { fail(err); btn.disabled = false; }
@@ -3419,7 +3513,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=86ce2df'), import('./docfill.js?v=86ce2df'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=22d4d35'), import('./docfill.js?v=22d4d35'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3570,7 +3664,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=86ce2df')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=22d4d35')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4247,7 +4341,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=86ce2df');
+  const V = await import('./viewer.js?v=22d4d35');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4389,7 +4483,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=86ce2df');
+    const V = await import('./viewer.js?v=22d4d35');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
