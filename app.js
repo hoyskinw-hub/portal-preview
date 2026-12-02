@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4378879';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=86ce2df';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2906,7 +2906,8 @@ function rankCard(snap) {
     <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">👁 대리점 <select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select></label></div>
     ${me ? `<div class="rk-me"><div class="rk-big">${me.rank}<small>위</small></div><div><div class="rk-who">${esc(ag?.name || me.n)}</div>
       <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${me.v.toLocaleString()}대</b>${mode === 'd' && !me.v ? ' · 설치 없음' : ` · 상위 ${top}%`} · 전체 ${n.toLocaleString()}곳</div>
-      <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div></div></div>`
+      <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div>
+      ${(() => { const up = list.filter((x) => x.v > me.v).map((x) => x.v); return up.length ? `<div class="rk-next">🎯 한 계단 위까지 <b>${(Math.min(...up) - me.v).toLocaleString()}대</b></div>` : '<div class="rk-next">👑 1위입니다!</div>'; })()}</div></div>`
       : `<p class="rk-empty">설치 현황에서 '${esc(ag?.name || '')}'을(를) 찾지 못했습니다. 대리점명이 다르게 적혀 있을 수 있습니다.</p>`}
     <ol class="rk-list">${html}</ol>
     <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
@@ -3418,7 +3419,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=4378879'), import('./docfill.js?v=4378879'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=86ce2df'), import('./docfill.js?v=86ce2df'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3569,7 +3570,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4378879')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=86ce2df')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4246,7 +4247,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=4378879');
+  const V = await import('./viewer.js?v=86ce2df');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4388,7 +4389,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=4378879');
+    const V = await import('./viewer.js?v=86ce2df');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
