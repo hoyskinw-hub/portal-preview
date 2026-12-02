@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=50a7cfc';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b22a256';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2850,6 +2850,22 @@ function rkRank(rows, mode) {
   list.forEach((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } r.rank = rank; });
   return list;
 }
+// 합쳐서 순위 매기는 대리점 (scripts/rank-merge.mjs 와 같게 유지) — 수량을 더해 한 줄로, 원래 값은 of 에
+const RANK_MERGES = [
+  { name: 'J정보통신+FM정진정보통신', members: ['J정보통신', 'FM정진정보통신'], codes: ['759', '516'] },
+];
+function mergeRankRows(rows) {
+  let out = [...rows];
+  for (const g of RANK_MERGES) {
+    const parts = [];
+    out.forEach((r) => { if (r.n === g.name && r.of) parts.push(...r.of); else if (g.members.includes(r.n)) parts.push({ n: r.n, d: r.d || 0, m: r.m || 0, t: r.t || 0 }); });
+    if (!parts.length) continue;
+    const sum = (k) => parts.reduce((a, p) => a + (p[k] || 0), 0);
+    out = out.filter((r) => r.n !== g.name && !g.members.includes(r.n));
+    out.push({ n: g.name, d: sum('d'), m: sum('m'), t: sum('t'), of: parts });
+  }
+  return out;
+}
 function rkParse(text) {
   const lines = String(text || '').split(/\r?\n/);
   const base = (text.match(/(\d{4}-\d{2}-\d{2})/) || [])[1];
@@ -2865,7 +2881,7 @@ function rkParse(text) {
   }
   if (!rows.length) throw new Error('표 안에 대리점 행이 없습니다.');
   const tot = text.match(/\d{4}-\d{2}-\d{2}[^\t\n]*\t(\d+)/);
-  return { base_date: base, rows, total: tot ? Number(tot[1]) : rows.reduce((a, r) => a + r.t, 0) };
+  return { base_date: base, rows: mergeRankRows(rows), total: tot ? Number(tot[1]) : rows.reduce((a, r) => a + r.t, 0) };
 }
 let rankMap = new Map(), rankAuto = new Set(), agDir = new Map(), myRank = null;
 // 대리점 화면: 내 순위만 (다른 대리점 이름·수량은 가림)
@@ -2978,14 +2994,15 @@ function rankCard(snap) {
     // 순위표 이름 → 대리점코드 (전사 매핑 + 포털 대리점 이름 일치)
     const codeOf = new Map([...rankMap].map(([c, nm]) => [rkNorm(nm), c]));
     agencies.forEach((a) => { const k = rkNorm(rkNameOf(a.code) || a.name); if (!codeOf.has(k)) codeOf.set(k, a.code); });
-    const portal = myManagedCodes();   // 음영: 내가 관리하는 대리점
+    const codesOf = new Map(); rankMap.forEach((nm, c) => { const k = rkNorm(nm); codesOf.set(k, [...(codesOf.get(k) || []), c]); });   // 합친 이름은 코드 여러 개
+    const portal0 = myManagedCodes(), portal = { has: (c) => !!c && [c, ...(codesOf.get(rkNorm(rankMap.get(c) || '')) || [])].some((x) => portal0.has(x)) };   // 음영: 내가 관리하는 대리점
     const ours = list.filter((r) => portal.has(codeOf.get(rkNorm(r.n))));
     const q = rkNorm(st.rkQ || '');
     const qc = String(st.rkQ || '').trim().toLowerCase();
     const hit = (r) => rkNorm(r.n).includes(q) || String(codeOf.get(rkNorm(r.n)) || '').toLowerCase().includes(qc);
     const dayN = list.filter((r) => r.v > 0).length;
     const rowsHq = (q ? list.filter(hit) : mode === 'd' ? list.filter((r) => r.v > 0).slice(0, st.rkAll ? 1e4 : 10) : st.rkAll ? list : list.slice(0, 6)).map((r) => { const c = codeOf.get(rkNorm(r.n));
-      return `<li class="${portal.has(c) ? 'ours' : ''}"><span class="rk-r">${medal(r.rank)}</span><span class="rk-nm">${esc(r.n)}</span>${c ? `<em class="rk-code${portal.has(c) ? '' : ' dim'}" title="${esc(agDir.get(c) || '')}">${esc(c)}</em>` : '<em class="rk-code none" title="코드 매핑 필요">?</em>'}<b>${r.v.toLocaleString()}</b></li>`; }).join('');
+      return `<li class="${portal.has(c) ? 'ours' : ''}"><span class="rk-r">${medal(r.rank)}</span><span class="rk-nm">${esc(r.n)}</span>${c ? `<em class="rk-code${portal.has(c) ? '' : ' dim'}" title="${esc((codesOf.get(rkNorm(r.n)) || [c]).map((x) => agDir.get(x) || x).join(' + '))}">${esc((codesOf.get(rkNorm(r.n)) || [c]).join('·'))}</em>` : '<em class="rk-code none" title="코드 매핑 필요">?</em>'}<b>${r.v.toLocaleString()}</b></li>`; }).join('');
     return `<div class="card rk">
       <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준 · ${n.toLocaleString()}곳</span></div>
       <div class="rk-ctl">${modeSeg}${viewSeg}</div>
@@ -3513,7 +3530,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=50a7cfc'), import('./docfill.js?v=50a7cfc'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=b22a256'), import('./docfill.js?v=b22a256'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3664,7 +3681,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=50a7cfc')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b22a256')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4341,7 +4358,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=50a7cfc');
+  const V = await import('./viewer.js?v=b22a256');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4483,7 +4500,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=50a7cfc');
+    const V = await import('./viewer.js?v=b22a256');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
