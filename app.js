@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=7c399b4';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=a5ddf19';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -146,6 +146,7 @@ async function boot() {
     ? '신규 대리점 가입 신청이 접수됐습니다. 본사 승인 후 대리점 개설 서류를 작성할 수 있습니다.'
     : '가입 신청이 접수됐습니다. 담당자 승인 후 이용하실 수 있습니다.');
   if (me.status === 'rejected') return renderWait('가입이 승인되지 않았습니다. 담당자에게 문의해주세요.');
+  if (INVITE_LANDING && new URLSearchParams(location.search).get('invite') === '1') return renderWelcome();   // 초대 링크로 처음 들어옴
   if (!isAdmin() && !(await ensurePrivacy(session.user))) return;
   const { data: ag } = await sb.from('agencies').select('*').order('code', { ascending: true });
   agencies = (ag || []).sort((a, b) => Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
@@ -335,6 +336,57 @@ function renderAuth(mode) {
         renderAuth('sent');
       }
     } catch (err) { fail(err); btn.disabled = false; }
+  };
+}
+
+// ---------------- 본사 직원 초대 (총관리자) ----------------
+// Edge Function 'invite'가 계정을 본사 담당자로 만들고 초대 링크를 돌려줌 → 네이버웍스 메일·메신저로 전달
+function inviteHq() {
+  modal('본사 직원 초대', `<p class="hint">회사 메일로 초대 링크를 만듭니다. 받은 사람은 링크를 눌러 <b>비밀번호만 정하면</b> 바로 본사 담당자로 사용합니다. 담당 대리점은 [대리점 관리]에서 지정하세요.</p>
+    <label class="field"><span><em class="rq req">필수</em>이름</span><input name="name" required maxlength="30" autocomplete="off" placeholder="홍길동"></label>
+    <label class="field"><span><em class="rq req">필수</em>회사 메일</span><input name="email" type="email" required autocomplete="off" placeholder="name@kicc.co.kr" pattern="[^@\\s]+@kicc\\.co\\.kr"></label>
+    <label class="field"><span><em class="rq opt">선택</em>연락처</span><input name="phone" type="tel" autocomplete="off"></label>
+    <p class="muted small">이미 초대했는데 링크를 놓쳤다면 같은 메일로 다시 초대하면 새 링크가 만들어집니다.</p>`, async (v) => {
+    const email = String(v.email || '').trim().toLowerCase();
+    if (!/@kicc\.co\.kr$/.test(email)) throw new Error('회사 메일(@kicc.co.kr)만 초대할 수 있습니다.');
+    const base = location.href.split(/[?#]/)[0];
+    const { data, error } = await sb.functions.invoke('invite', { body: { email, name: v.name.trim(), phone: String(v.phone || '').trim(), redirect: `${base}?invite=1` } });
+    let msg = data?.error;
+    if (error && !msg) { try { msg = (await error.context?.json())?.error; } catch {} msg ||= /not found|404|Failed to send/i.test(error.message) ? '초대 기능(서버 함수 invite)이 아직 설치되지 않았습니다.' : error.message; }
+    if (msg) throw new Error(msg);
+    setTimeout(() => inviteLinkDialog(data), 50);
+    render();
+  });
+}
+function inviteLinkDialog(d) {
+  const site = location.href.split(/[?#]/)[0];
+  const body = `${d.name}님, KICC 파트너센터 본사 계정 초대입니다.\n\n아래 링크를 눌러 비밀번호를 정하면 바로 사용할 수 있습니다. (링크는 1시간 동안만 유효)\n${d.link}\n\n이후 접속 주소: ${site}\n아이디: ${d.email}`;
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal card inv-box"><h3>✅ 초대 링크를 만들었습니다</h3>
+    <p class="hint"><b>${esc(d.name)}</b> (${esc(d.email)}) — 아래 안내문을 복사해 <b>네이버웍스 메일이나 메신저</b>로 보내 주세요. 링크는 <b>1시간 동안만</b> 유효합니다. 지나면 같은 메일로 다시 초대하면 됩니다.</p>
+    <textarea class="inv-txt" readonly rows="8">${esc(body)}</textarea>
+    <div class="inv-act"><button type="button" class="btn primary" id="invCopy">안내문 복사</button><a class="btn" href="mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent('[KICC 파트너센터] 본사 계정 초대')}&body=${encodeURIComponent(body)}">메일 앱으로 보내기</a><button type="button" class="btn" id="invClose">닫기</button></div></div>`;
+  document.body.appendChild(bg);
+  const ta = bg.querySelector('.inv-txt');
+  bg.querySelector('#invCopy').onclick = async () => { try { await navigator.clipboard.writeText(body); } catch { ta.select(); document.execCommand('copy'); } toast('복사했습니다. 네이버웍스로 보내 주세요.'); };
+  bg.querySelector('#invClose').onclick = () => bg.remove();
+}
+
+// 초대 링크로 들어온 사람: 비밀번호부터 정하게
+const INVITE_LANDING = new URLSearchParams(location.search).get('invite') === '1';
+function renderWelcome() {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><h1>환영합니다</h1><p class="sub">${esc(cfg.SITE_TITLE)} 본사 계정이 만들어졌습니다.<br>앞으로 로그인할 때 쓸 <b>비밀번호</b>를 정해 주세요.</p>
+    <form id="f"><label class="field"><span>아이디</span><input type="text" value="${esc(me?.email || '')}" disabled></label>
+    <label class="field"><span>비밀번호 <small>(8자 이상)</small></span><input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
+    <label class="field"><span>비밀번호 확인</span><input type="password" name="password2" minlength="8" required autocomplete="new-password"></label>
+    <button class="btn primary block">비밀번호 정하고 시작하기</button></form></div></div>`;
+  app.querySelector('#f').onsubmit = async (e) => {
+    e.preventDefault(); const v = form(e.target);
+    if (v.password !== v.password2) return fail(new Error('비밀번호 확인이 일치하지 않습니다.'));
+    const { error } = await sb.auth.updateUser({ password: v.password });
+    if (error) return fail(error);
+    history.replaceState(null, '', location.pathname);
+    toast('비밀번호를 정했습니다. 다음부터는 메일과 비밀번호로 로그인하세요.'); boot();
   };
 }
 
@@ -1193,15 +1245,16 @@ async function viewUsers(main) {
     </tbody></table></div>
     ${isSuper() && prospects.length ? `<h3 class="section-title">신규 대리점 (${prospects.length}) <small class="muted">— 개설 서류 작성 중, [개설 신청]에서 검토·코드 발급</small></h3>
     <div class="card"><table class="tbl"><tbody>${prospects.map((u) => `<tr><td>${who(u)}</td><td>${esc(u.requested_name || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${isSuper() ? `<h3 class="section-title">본사 담당자 (${managers.length})</h3>
+    ${isSuper() ? `<div class="sec-row"><h3 class="section-title">본사 담당자 (${managers.length})</h3><button type="button" class="btn small primary" id="hqInvite">＋ 본사 직원 초대</button></div>
     <div class="card"><table class="tbl"><tbody>${managers.length ? managers.map((u) => `<tr data-u="${u.id}"><td>${who(u)}</td>
       <td>담당 대리점 <b>${agencies.filter((a) => a.manager_id === u.id).length}</b>곳</td>
       <td style="text-align:right"><button class="btn small danger" data-act="unmgr">담당자 해제</button></td></tr>`).join('')
-      : '<tr><td><div class="empty small">본사 담당자가 없습니다. 일반 가입한 계정을 위 목록에서 구분 \'본사 담당자\'로 바꿔 지정하세요.</div></td></tr>'}</tbody></table></div>` : ''}
+      : '<tr><td><div class="empty small">본사 담당자가 없습니다. [＋ 본사 직원 초대]로 초대하세요.</div></td></tr>'}</tbody></table></div>` : ''}
     ${rejected.length ? `<h3 class="section-title">거절·중지 (${rejected.length})</h3><div class="card"><table class="tbl"><tbody>
       ${rejected.map((u) => `<tr data-u="${u.id}"><td>${who(u)}</td><td>${esc(u.requested_name || '')}</td><td><select class="ag">${opts(u.agency_code || guess(u))}</select></td><td>${roleSel(u.agency_role)}</td>
         <td style="text-align:right"><button class="btn small" data-act="approve">다시 승인</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
   bindNameEdit(main, users);
+  const inv = main.querySelector('#hqInvite'); if (inv) inv.onclick = inviteHq;
   main.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr'); const id = tr.dataset.u; const code = tr.querySelector('.ag')?.value;
     const act = b.dataset.act;
@@ -3822,7 +3875,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=7c399b4'), import('./docfill.js?v=7c399b4'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=a5ddf19'), import('./docfill.js?v=a5ddf19'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3973,7 +4026,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=7c399b4')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=a5ddf19')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4652,7 +4705,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=7c399b4');
+  const V = await import('./viewer.js?v=a5ddf19');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4794,7 +4847,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=7c399b4');
+    const V = await import('./viewer.js?v=a5ddf19');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
