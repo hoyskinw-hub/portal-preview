@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b864b57';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=7c399b4';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -256,10 +256,11 @@ function renderAuth(mode) {
       <div class="field"><span>구분</span>
         <div class="seg"><label><input type="radio" name="requested_role" value="owner"> 대표자</label><label><input type="radio" name="requested_role" value="staff" checked> 직원</label><label><input type="radio" name="requested_role" value="prospect"> 신규 대리점</label></div>
         <small class="muted seg-hint">직원은 대리점 대표자가 가입을 승인합니다.</small>
-        <small class="muted" style="display:block;font-size:12px;margin-top:2px">본사 직원은 '대표자'를 선택하고 대리점명에 '본사'라고 적어 주세요.</small></div>
+        <small class="muted" style="display:block;font-size:12px;margin-top:2px">본사 직원은 '대표자'를 선택하고 대리점명에 '본사'라고 적어 주세요.</small>
+        <p class="rq-legend"><em class="rq req">필수</em> 꼭 입력 · <em class="rq opt">선택</em> 비워도 됨</p></div>
       <div class="row2">
         <label class="field"><span>대리점명</span><input type="text" name="requested_name" required></label>
-        <label class="field"><span>대리점 코드 <small class="code-req">(직원은 필수)</small></span><input type="text" name="requested_code" inputmode="numeric"></label>
+        <label class="field"><span>대리점 코드 <small class="code-req">(직원은 필수)</small></span><input type="text" name="requested_code" inputmode="numeric" required></label>
       </div>
       <div class="row2">
         <label class="field"><span class="nm-lbl">직원명 <small>(본인 이름)</small></span><input type="text" name="contact_name" required autocomplete="off" placeholder="가입하는 분의 실명"></label>
@@ -292,7 +293,20 @@ function renderAuth(mode) {
     app.querySelector('.code-req').textContent = r === 'staff' ? '(직원은 필수)' : r === 'prospect' ? '(없으면 비움)' : '(아시면)';
     app.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
     const sr = app.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
+    app.querySelector('[name=requested_code]').required = r === 'staff';
+    app.querySelector('.code-req').textContent = r === 'staff' ? '' : r === 'prospect' ? '(없으면 비움)' : '(아시면 적어 주세요)';
+    markReq();
   });
+  // 칸마다 [필수]/[선택] 표시 — 구분(대표자·직원·신규)에 따라 바뀌는 칸도 같이 갱신
+  function markReq() {
+    app.querySelectorAll('#f .field').forEach((fl) => {
+      const inp = fl.querySelector('input:not([type=radio]):not([type=checkbox]), select, textarea'), sp = fl.querySelector(':scope > span');
+      if (!inp || !sp) return;
+      sp.querySelector('.rq')?.remove();
+      sp.insertAdjacentHTML('afterbegin', inp.required ? '<em class="rq req">필수</em>' : '<em class="rq opt">선택</em>');
+    });
+  }
+  if (app.querySelector('[name=requested_role]')) { app.querySelector('.code-req').textContent = ''; markReq(); }
   const f = app.querySelector('#f'); if (!f) return;
   if (mode === 'login' && safeLS.get(SAVED_ID_KEY)) setTimeout(() => f.password?.focus(), 0);
   f.onsubmit = async (e) => {
@@ -3808,7 +3822,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=b864b57'), import('./docfill.js?v=b864b57'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=7c399b4'), import('./docfill.js?v=7c399b4'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3959,7 +3973,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b864b57')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=7c399b4')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4638,7 +4652,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=b864b57');
+  const V = await import('./viewer.js?v=7c399b4');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4780,7 +4794,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=b864b57');
+    const V = await import('./viewer.js?v=7c399b4');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

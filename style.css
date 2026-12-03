@@ -1622,3 +1622,8 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .sl-h { flex: none; font-size: 11.5px; color: #9aa3b2; display: flex; align-items: center; gap: 4px; }
 .sl-h i { font-style: normal; color: var(--brand); opacity: 0; transition: opacity .1s; } .sl-row:hover .sl-h i { opacity: 1; }
 @media (max-width: 560px) { .sl-h { display: none; } }
+
+/* 가입: 필수/선택 표시 */
+.rq { display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: 1px; line-height: 1.5; }
+.rq.req { background: #fde8e8; color: #c62828; } .rq.opt { background: #eef1f5; color: #6b7686; }
+.rq-legend { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
