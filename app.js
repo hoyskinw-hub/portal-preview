@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=5c9fb34';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=8142dad';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3793,7 +3793,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=5c9fb34'), import('./docfill.js?v=5c9fb34'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=8142dad'), import('./docfill.js?v=8142dad'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3944,7 +3944,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5c9fb34')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=8142dad')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4317,7 +4317,8 @@ async function viewOnboard(main) {
   // 카드의 [수정]: 작성 중으로 되돌린 뒤 그 서류를 바로 열기
   main.querySelectorAll('[data-fix]').forEach((b) => b.onclick = async () => {
     if (!confirm(`${app.status === 'approved' ? '본사 검토가 끝난 신청입니다. ' : ''}수정하면 신청이 '작성 중'으로 돌아갑니다.\n고친 뒤 아래 [본사에 제출]을 다시 눌러야 본사가 확인합니다. 진행할까요?`)) return;
-    const { error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id);
+    const { data: done, error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id).select('id');
+    if (!e && !done?.length) return fail(new Error('수정으로 되돌리지 못했습니다. 본사 담당자에게 문의해 주세요.'));
     if (e) return fail(/진행 상태/.test(e.message) ? new Error('지금은 수정으로 되돌릴 수 없습니다. 본사 담당자에게 문의해 주세요.') : e);
     const k = b.dataset.fix;
     if (k === 'apply') { st.obEdit = 'apply'; return render(); }
@@ -4331,7 +4332,8 @@ async function viewOnboard(main) {
   const ro = main.querySelector('#obReopen');
   if (ro) ro.onclick = async () => {
     if (!confirm(`${app.status === 'approved' ? '본사 검토가 끝난 신청입니다. ' : ''}수정하려면 신청을 '작성 중'으로 되돌립니다.\n고친 뒤 [본사에 제출]을 다시 눌러야 본사가 확인합니다. 진행할까요?`)) return;
-    const { error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id);
+    const { data: done, error: e } = await sb.from('onboard_apps').update({ status: 'draft' }).eq('id', app.id).select('id');
+    if (!e && !done?.length) return fail(new Error('수정으로 되돌리지 못했습니다. 본사 담당자에게 문의해 주세요.'));
     if (e) return fail(/진행 상태/.test(e.message) ? new Error('데이터베이스 변경(v22)이 아직 적용되지 않아 수정으로 되돌릴 수 없습니다. 본사 담당자에게 문의해 주세요.') : e);
     toast('수정할 수 있게 되었습니다. 고친 뒤 다시 제출해 주세요.'); render();
   };
@@ -4621,7 +4623,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=5c9fb34');
+  const V = await import('./viewer.js?v=8142dad');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4763,7 +4765,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=5c9fb34');
+    const V = await import('./viewer.js?v=8142dad');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
