@@ -55,7 +55,8 @@ function readSummary(rows) {
       return { label: g.label, cnt: cnt || 0, round: round || 0, amt: N(r[g.cols['공급가액']]) || 0 };
     });
     const pay = tot ? N(r[tot.cols['공급가액']]) || 0 : it.reduce((a, x) => a + x.amt, 0);
-    agencies[String(code)] = { code: String(code), name: S(r[cName]), mgr: S(r[cMgr]), team: S(r[cTeam]), items: it, pay };
+    const pay_vat = tot && tot.cols['부가세'] != null ? N(r[tot.cols['부가세']]) || 0 : Math.round(pay * 0.1);
+    agencies[String(code)] = { code: String(code), name: S(r[cName]), mgr: S(r[cMgr]), team: S(r[cTeam]), items: it, pay, pay_vat };
   }
   return { month, period, agencies };
 }
@@ -110,7 +111,7 @@ export function parseNaverSettle(XLSX, data) {
   // 집계에 없는데 상세(설치수수료)만 있는 대리점
   for (const d of detail) if (!sum.agencies[d.agency_code]) {
     const ins = installCalc(detail.filter((x) => x.agency_code === d.agency_code && x.kind === 'install'));
-    sum.agencies[d.agency_code] = { code: d.agency_code, name: '', mgr: '', team: '', items: [], pay: 0, inst_units: ins.units, inst_fee: ins.fee, inst_other: ins.other, equip: ins.equip, final: ins.fee - ins.equip };
+    sum.agencies[d.agency_code] = { code: d.agency_code, name: '', mgr: '', team: '', items: [], pay: 0, pay_vat: 0, inst_units: ins.units, inst_fee: ins.fee, inst_other: ins.other, equip: ins.equip, final: ins.fee - ins.equip };
   }
   return { ...sum, detail, sheets };
 }
