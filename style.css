@@ -1,3 +1,5 @@
+/* hidden 속성은 항상 숨김 (.field 등 display 지정이 hidden을 덮어써 보이던 문제) */
+[hidden] { display: none !important; }
 :root {
   --bg: #f4f6f9;
   --card: #ffffff;
