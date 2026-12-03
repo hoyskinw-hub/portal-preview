@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=21a9c28';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=5c9fb34';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -395,19 +395,29 @@ async function loadSites() {
   } catch { sitesCache = SITES0; }
   return sitesCache;
 }
-async function sitesPanel() {
+// 버튼 아래로 펼쳐지는 목록 (그룹: KICC 업무 / 네이버 / 참고)
+async function sitesPanel(ev) {
+  const btn = ev?.currentTarget;
+  const old = document.querySelector('.sl-pop'); if (old) { old.remove(); return; }
   const list = await loadSites();
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  const bg = document.createElement('div'); bg.className = 'modal-bg sl-bg';
-  bg.innerHTML = `<div class="modal sl-panel" role="dialog" aria-label="사이트 바로가기"><div class="sl-head"><h3>🔗 사이트 바로가기</h3><button type="button" class="sl-x" aria-label="닫기">✕</button></div>
-    <div class="sl-grid">${list.map(([n, u, d]) => `<a class="sl-item" href="${esc(u)}" target="_blank" rel="noopener"><em class="sl-ic">${esc(n.replace(/^(이지|EasyPOS\s*|Npay\s*)/i, '').trim().slice(0, 1) || n.slice(0, 1))}</em><span><b>${esc(n)}</b><small>${esc(d)}</small></span><i>↗</i></a>`).join('')}</div>
-    <p class="sl-foot">새 창으로 열립니다 · 로그인이 필요한 사이트는 각 사이트에서 발급받은 계정으로 접속하세요</p></div>`;
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc_); };
-  const esc_ = (e) => { if (e.key === 'Escape') close(); };
-  bg.onclick = (e) => { if (e.target === bg) close(); };
-  bg.querySelector('.sl-x').onclick = close;
-  document.addEventListener('keydown', esc_);
-  document.body.appendChild(bg);
+  const grp = (n, u) => (/네이버|npay|naver/i.test(n + u) ? '네이버' : /노션|notion|개발/i.test(n + u) ? '참고' : 'KICC 업무');
+  const groups = ['KICC 업무', '네이버', '참고'].map((g) => [g, list.filter(([n, u]) => grp(n, u) === g)]).filter(([, l]) => l.length);
+  const pop = document.createElement('div'); pop.className = 'sl-pop'; pop.setAttribute('role', 'menu');
+  pop.innerHTML = `<div class="sl-top">자주 쓰는 사이트</div>${groups.map(([g, l]) => `<div class="sl-g"><div class="sl-gt">${g}</div>${l.map(([n, u, d]) => `<a class="sl-row" role="menuitem" href="${esc(u)}" target="_blank" rel="noopener"><span class="sl-t"><b>${esc(n.replace(/\s*\((노션|notion)\)\s*$/i, ''))}</b><small>${esc(d)}</small></span><span class="sl-h">${esc(host(u))}<i>↗</i></span></a>`).join('')}</div>`).join('')}`;
+  document.body.appendChild(pop);
+  const place = () => {
+    const r = btn?.getBoundingClientRect(), w = Math.min(420, window.innerWidth - 16);
+    pop.style.width = `${w}px`;
+    pop.style.top = `${(r ? r.bottom : 60) + 8}px`;
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, (r ? r.right : window.innerWidth) - w))}px`;
+  };
+  place();
+  const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key); window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); };
+  const out = (e) => { if (!pop.contains(e.target) && !btn?.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key); window.addEventListener('resize', close); window.addEventListener('scroll', close, true); });
+  pop.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setTimeout(close, 50)));
 }
 
 // ---------------- 공통 화면 틀 ----------------
@@ -3783,7 +3793,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=21a9c28'), import('./docfill.js?v=21a9c28'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=5c9fb34'), import('./docfill.js?v=5c9fb34'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3934,7 +3944,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=21a9c28')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5c9fb34')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4611,7 +4621,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=21a9c28');
+  const V = await import('./viewer.js?v=5c9fb34');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4753,7 +4763,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=21a9c28');
+    const V = await import('./viewer.js?v=5c9fb34');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
