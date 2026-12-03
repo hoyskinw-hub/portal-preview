@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=a3ac0db';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=21a9c28';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -375,6 +375,41 @@ window.addEventListener('popstate', (e) => {
   navFromPop = true; window.scrollTo(0, 0); render();
 });
 
+// ---------------- 사이트 바로가기 (대리점) ----------------
+// 목록은 FAQ '업무에 자주 쓰는 사이트' 표에서 읽음 → FAQ만 고치면 바로가기도 같이 바뀜. 못 읽으면 아래 기본 목록
+const SITES0 = [
+  ['이지포스 ASP', 'https://smart.easypos.net', '이지포스 가맹점·포스 설정 관리'], ['이지샵', 'https://www.easyshop.co.kr/', '이지샵 사이트'],
+  ['이지톡페이', 'https://www.easytalkpay.co.kr', '비대면 간편결제 이지톡페이 소개'], ['이지몰', 'https://easymall.kicc.co.kr/', '대리점 장비·상품 출고(주문)'],
+  ['스마트오피스', 'https://smartoffice.kicc.co.kr', '대리점 원장 조회'], ['네이버페이 파트너센터', 'https://partners.pay.naver.com/', '네이버 커넥트(Npay connect) 관련 업무'],
+  ['EasyPOS 개발 공유 (노션)', 'https://kicc.notion.site/EasyPOS-3819897cb9888085beecffc427b00d70', '이지포스 개발·업데이트 사항'],
+  ['Npay connect 대리점 가이드', 'https://guide.naverfincorp.com/partner', '네이버 커넥트 사용 가이드·공지'],
+];
+let sitesCache = null;
+async function loadSites() {
+  if (sitesCache) return sitesCache;
+  try {
+    const { data } = await sb.from('faqs').select('answer').ilike('question', '%자주 쓰는 사이트%').limit(1).maybeSingle();
+    const rows = [...String(data?.answer || '').matchAll(/^\|\s*\[([^\]]+)\]\((https?:[^)\s]+)\)\s*\|\s*(.*?)\s*\|\s*$/gm)]
+      .map((m) => [m[1].replace(/\s*\([^)]*\)\s*$/, ''), m[2], m[3].replace(/\*\*/g, '')]);
+    sitesCache = rows.length ? rows : SITES0;
+  } catch { sitesCache = SITES0; }
+  return sitesCache;
+}
+async function sitesPanel() {
+  const list = await loadSites();
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const bg = document.createElement('div'); bg.className = 'modal-bg sl-bg';
+  bg.innerHTML = `<div class="modal sl-panel" role="dialog" aria-label="사이트 바로가기"><div class="sl-head"><h3>🔗 사이트 바로가기</h3><button type="button" class="sl-x" aria-label="닫기">✕</button></div>
+    <div class="sl-grid">${list.map(([n, u, d]) => `<a class="sl-item" href="${esc(u)}" target="_blank" rel="noopener"><em class="sl-ic">${esc(n.replace(/^(이지|EasyPOS\s*|Npay\s*)/i, '').trim().slice(0, 1) || n.slice(0, 1))}</em><span><b>${esc(n)}</b><small>${esc(d)}</small></span><i>↗</i></a>`).join('')}</div>
+    <p class="sl-foot">새 창으로 열립니다 · 로그인이 필요한 사이트는 각 사이트에서 발급받은 계정으로 접속하세요</p></div>`;
+  const close = () => { bg.remove(); document.removeEventListener('keydown', esc_); };
+  const esc_ = (e) => { if (e.key === 'Escape') close(); };
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  bg.querySelector('.sl-x').onclick = close;
+  document.addEventListener('keydown', esc_);
+  document.body.appendChild(bg);
+}
+
 // ---------------- 공통 화면 틀 ----------------
 async function render() {
   syncHistory();
@@ -446,9 +481,10 @@ async function render() {
     <header class="top"><div class="top-in">
       <div class="brand">${esc(cfg.SITE_TITLE)}</div>
       ${isProspect() ? '<div class="grow"></div>' : `<form class="gsearch" id="gs"><input type="search" name="q" placeholder="전체 검색 (공지·자료실·게시판)" value="${esc(st.tab === 'search' ? st.gq : '')}"></form>`}
-      <div class="who">${isAdmin() ? '<button type="button" class="bell" id="bell" title="휴대폰 알림">🔔</button>' : ''}<button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
+      <div class="who">${isAdmin() ? '<button type="button" class="bell" id="bell" title="휴대폰 알림">🔔</button>' : '<button type="button" class="site-btn-m" data-sites title="자주 쓰는 사이트">🔗 바로가기</button>'}<button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
     </div>
     <nav class="tabs">${tabs.map(([k, l, c]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
+      ${!isAdmin() ? '<button type="button" class="tab site-btn" data-sites>🔗 사이트 바로가기</button>' : ''}
       ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}">🛠 <span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
     ${isAdmin() ? `<div class="hq-panel" id="hqSub" ${st.hqOpen ? '' : 'hidden'}><div class="hq-panel-in">${HQ_GROUPS.map(([g, ic, items]) => `<section class="hq-grp ${curGroup && curGroup[0] === g ? 'cur' : ''}"><h4>${ic} ${g}${items.reduce((a, t) => a + (t[3] || 0), 0) ? `<span class="cnt">${items.reduce((a, t) => a + (t[3] || 0), 0)}</span>` : ''}</h4>${items.map(hqItem).join('')}</section>`).join('')}</div></div>
     ${curGroup && !st.hqOpen ? `<nav class="hq-sub"><div class="hq-sub-in"><span class="hq-lab">본사 관리 › ${curGroup[1]} ${curGroup[0]}</span>${curGroup[2].map(hqItem).join('')}</div></nav>` : ''}` : ''}
@@ -466,6 +502,7 @@ async function render() {
     })() : ''}`;
   app.classList.toggle('agency-ui', !isAdmin());
   app.querySelector('#logout').onclick = logout;
+  app.querySelectorAll('[data-sites]').forEach((b) => b.onclick = sitesPanel);
   const bell = app.querySelector('#bell'); if (bell) { bell.onclick = pushPanel; bell.classList.toggle('on', pushState === 'on'); }
   app.querySelector('#myInfo').onclick = () => modal('내 정보', `<p class="hint">화면 인사말과 문의·계약 기록에 표시되는 이름입니다.</p>
     <label class="field"><span>${isAdmin() ? '이름' : me.agency_role === 'owner' ? '대표자명' : '직원명'}</span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(me.contact_name || '')}"></label>
@@ -3746,7 +3783,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=a3ac0db'), import('./docfill.js?v=a3ac0db'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=21a9c28'), import('./docfill.js?v=21a9c28'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3897,7 +3934,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=a3ac0db')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=21a9c28')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4574,7 +4611,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=a3ac0db');
+  const V = await import('./viewer.js?v=21a9c28');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4716,7 +4753,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=a3ac0db');
+    const V = await import('./viewer.js?v=21a9c28');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
