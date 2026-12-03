@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=70a2dea';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=a3ac0db';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -347,27 +347,31 @@ function resetView() {
 }
 
 // ---------------- 브라우저 뒤로가기: 사이트 안에서 이전 화면으로 ----------------
-const NAV_KEYS = ['tab', 'agency', 'filter', 'postId', 'compose', 'q', 'obId', 'obEdit', 'obFilter', 'faqCat', 'noticeId', 'noticeEdit', 'libCat', 'libPage', 'libEdit', 'libProd', 'ctId', 'ctEdit', 'isQ', 'isCat'];
-const navSnap = () => JSON.stringify(NAV_KEYS.map((k) => st[k] ?? null));
+// 화면 상태(st) 전체를 기록 — 새 화면 상태(정산 탭·월·대리점 등)도 따로 등록하지 않아도 뒤로가기가 이전 단계로 감
+const NAV_SKIP = new Set(['hqOpen', 'agOpen']);   // 열고 닫는 메뉴 같은 순간 상태는 기록하지 않음
+const navState = () => { const o = {}; for (const [k, v] of Object.entries(st)) if (!NAV_SKIP.has(k) && (v === null || typeof v !== 'object')) o[k] = v; return o; };
+const navSnap = () => JSON.stringify(navState());
+const EDIT_KEYS = ['compose', 'noticeEdit', 'libEdit', 'obEdit', 'ctEdit'];
 let navFromPop = false;
 function syncHistory() {
   if (navFromPop) { navFromPop = false; return; }
   const snap = navSnap(), cur = history.state?.nav;
   if (cur === snap) return;
   // 작성 화면에서 저장하고 나올 때는 작성 화면을 기록에서 지워, 뒤로가기로 다시 열리지 않게
-  const EDIT = ['compose', 'noticeEdit', 'libEdit', 'obEdit', 'ctEdit'].map((k) => NAV_KEYS.indexOf(k));
-  const wasEdit = cur && EDIT.some((i) => JSON.parse(cur)[i]), isEdit = EDIT.some((i) => JSON.parse(snap)[i]);
-  if (!cur || (wasEdit && !isEdit)) history.replaceState({ nav: snap }, ''); else history.pushState({ nav: snap }, '');
+  let prev = null; try { prev = cur ? JSON.parse(cur) : null; } catch { prev = null; }
+  const wasEdit = prev && !Array.isArray(prev) && EDIT_KEYS.some((k) => prev[k]), isEdit = EDIT_KEYS.some((k) => st[k]);
+  if (!prev || Array.isArray(prev) || (wasEdit && !isEdit)) history.replaceState({ nav: snap }, ''); else history.pushState({ nav: snap }, '');
 }
 window.addEventListener('popstate', (e) => {
   if (!me) return;
   const open = document.querySelectorAll('.modal-bg, .lightbox');
-  const editing = st.compose || st.noticeEdit || st.libEdit || st.obEdit || st.ctEdit;
+  const editing = EDIT_KEYS.some((k) => st[k]);
   if (editing && !open.length && !confirm('작성 중인 내용은 저장되지 않습니다. 이전 화면으로 갈까요?')) { history.pushState({ nav: navSnap() }, ''); return; }
   open.forEach((x) => x.remove());
-  const nav = e.state?.nav;
-  if (!nav) return;
-  JSON.parse(nav).forEach((v, i) => { st[NAV_KEYS[i]] = v; });
+  let nav = null; try { nav = JSON.parse(e.state?.nav || 'null'); } catch { nav = null; }
+  if (!nav || Array.isArray(nav)) return;
+  for (const k of Object.keys(st)) if (!(k in ST0) && !NAV_SKIP.has(k)) delete st[k];
+  Object.assign(st, ST0, nav);
   navFromPop = true; window.scrollTo(0, 0); render();
 });
 
@@ -2594,8 +2598,8 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       <tr class="tot"><td>최종 (부가세 포함)</td><td></td><td class="num">${nW(nsTot(r))}</td></tr></tbody></table></section>
     ${trend.length > 1 ? `<section class="card ns-sec"><div class="ns-sh"><h3>월별 최종 금액</h3><span class="muted small">공급가액</span></div><div class="ns-bars">${trend.map((x) => `<div class="${x.month === r.month ? 'on' : ''}" title="${ml(x.month)} ${nW(x.final)}원"><i style="height:${Math.max(2, Math.round(Math.abs(x.final) / mx * 80))}px" class="${x.final < 0 ? 'neg' : ''}"></i><small>${Number(x.month.slice(5))}월</small></div>`).join('')}</div></section>` : ''}
     <section class="card ns-sec" id="nsDet"><h3>가맹점 상세</h3><div class="muted small">불러오는 중…</div></section>`;
-  el.querySelector('#nsMonth').onchange = (e) => { st[key] = e.target.value; naverAgencyView(el, code, { admin }); };
-  el.querySelectorAll('[data-nsgo]').forEach((b) => b.onclick = () => { const t = rows[idx + Number(b.dataset.nsgo)]; if (t) { st[key] = t.month; naverAgencyView(el, code, { admin }); } });
+  el.querySelector('#nsMonth').onchange = (e) => { st[key] = e.target.value; render(); };
+  el.querySelectorAll('[data-nsgo]').forEach((b) => b.onclick = () => { const t = rows[idx + Number(b.dataset.nsgo)]; if (t) { st[key] = t.month; render(); } });
   const { data: det } = await sb.from('naver_settle_detail').select('rows').eq('month', r.month).eq('agency_code', code).maybeSingle();
   const all = det?.rows || [], box = el.querySelector('#nsDet');
   const kinds = NS_KINDS.filter(([k]) => all.some((d) => d.k === k));
@@ -3742,7 +3746,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=70a2dea'), import('./docfill.js?v=70a2dea'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=a3ac0db'), import('./docfill.js?v=a3ac0db'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3893,7 +3897,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=70a2dea')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=a3ac0db')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4570,7 +4574,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=70a2dea');
+  const V = await import('./viewer.js?v=a3ac0db');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4712,7 +4716,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=70a2dea');
+    const V = await import('./viewer.js?v=a3ac0db');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
