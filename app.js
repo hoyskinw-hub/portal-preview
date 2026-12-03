@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c04ebef';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=ae389f3';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -1772,6 +1772,7 @@ const LIB_SYN = [
   ['커넥트', 'npayconnect', 'connect', '네이버커넥트', '엔페이커넥트', 'npay'],
   ['이지qr', 'easyqr', '네이버qr', '큐알', 'qr'],
   ['이지포스', 'easypos', '포스', 'pos'],
+  ['이지톡페이', 'easytalkpay', '톡페이', '알림톡결제', '청구서결제', '비대면결제', '앱카드결제'],
   ['키오스크', 'kiosk', '무인'], ['주방프린터', '주방', '프린터', 'kds'], ['무선', '와이파이', 'wifi'],
   ['복수사업자', '다중사업자', '두사업자', '사업자여러'],
   ['빵스캐너', '빵', '베이커리', '상품인식', 'imu', '아임유', '스캐너'],
@@ -1859,6 +1860,7 @@ const LIB_PRODUCTS = [
   { k: 'order', n: '이지오더+', i: '🧾', kw: ['이지오더', 'easyorder', '테이블오더'] },
   { k: 'pos', n: '이지포스', i: '🖥️', kw: ['이지포스', 'easypos', 'asp'], not: ['air', '에어'] },
   { k: 'air', n: '이지포스 에어', i: '🪶', kw: ['이지포스에어', 'easyposair', '에어'] },
+  { k: 'talkpay', n: '이지톡페이', i: '💬', kw: ['이지톡페이', 'easytalkpay', '톡페이'] },
 ];
 const libProdOf = (p) => { const s = isNorm(`${p.title} ${p.summary}`); return LIB_PRODUCTS.filter((x) => x.kw.some((k) => s.includes(k)) && !(x.not || []).some((k) => s.includes(k))).map((x) => x.k); };
 function libProdChips(lib, cur) {
@@ -3692,7 +3694,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=c04ebef'), import('./docfill.js?v=c04ebef'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=ae389f3'), import('./docfill.js?v=ae389f3'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3843,7 +3845,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c04ebef')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=ae389f3')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4520,7 +4522,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c04ebef');
+  const V = await import('./viewer.js?v=ae389f3');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4662,7 +4664,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c04ebef');
+    const V = await import('./viewer.js?v=ae389f3');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
