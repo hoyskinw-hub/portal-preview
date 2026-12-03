@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=8142dad';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=adfa630';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2670,7 +2670,7 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
   const dateF = (f) => (f ? String(f).replace(/-/g, '.') : '');
   const amt = (v) => (v ? nW(v) : '<span class="ns-dash">–</span>');
   const hit = (s) => { if (!q) return true; const n = q.replace(/[\s-]/g, ''); return String(s).replace(/[\s-]/g, '').includes(n); };
-  const draw = () => {
+  const draw = (partial) => {
     const isAll = kind === 'all';
     const list = isAll ? merged.filter((x) => hit(`${x.m}${x.b}`)) : all.filter((d) => d.k === kind && hit(`${d.m}${d.b}${d.d}`));
     const sum = list.reduce((a, d) => a + (isAll ? d.t : d.a), 0);
@@ -2688,17 +2688,19 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       : kind === 'maint'
         ? `<tr><td class="nm" title="${esc(d.m)}">${esc(d.m)}</td><td class="biz">${bizF(d.b)}</td><td class="num">${nW(d.pc)}</td><td class="num">${nW(d.pa)}</td><td class="num"><b>${nW(d.a)}</b></td></tr>`
         : `<tr class="${d.a < 0 ? 'neg' : ''}"><td class="nm" title="${esc(d.m)}">${esc(d.m)}${multiSp && kind === 'special' ? `<small class="ns-sub">${esc(d.l)}</small>` : ''}${d.n ? `<small class="ns-note">${esc(d.n)}</small>` : ''}</td><td class="biz">${bizF(d.b)}</td><td class="dt">${dateF(d.f)}</td><td class="dev">${esc(d.d)}</td><td class="num"><b>${nW(d.a)}</b></td></tr>`;
-    box.innerHTML = `<div class="ns-sh"><h3>가맹점 상세</h3>${all.length ? '<button type="button" class="btn small" id="nsXls">⬇ 엑셀 받기</button>' : ''}</div>
+    const html = `<div class="ns-sh"><h3>가맹점 상세</h3>${all.length ? '<button type="button" class="btn small" id="nsXls">⬇ 엑셀 받기</button>' : ''}</div>
       ${tabs.length ? `<div class="ns-ktabs">${tabs.map(([k, l]) => `<button type="button" class="${k === kind ? 'on' : ''}" data-nk="${k}">${l}<small>${nW(k === 'all' ? merged.length : all.filter((d) => d.k === k).length)}</small></button>`).join('')}</div>
       <div class="ns-dtool"><input type="search" id="nsQ" class="ns-search" placeholder="가맹점명 · 사업자번호${isAll || kind === 'maint' ? '' : ' · 단말기'}" value="${esc(q)}">
         <span class="ns-dsum">${isAll ? '가맹점' : ''} ${nW(list.length)}${isAll ? '곳' : '건'} · 합계 <b>${nW(sum)}원</b></span></div>
       <div class="ns-dwrap"><table class="tbl ns-dt ${isAll ? 'all' : ''}">${head}<tbody>
         ${list.slice(0, limit).map(row).join('') || `<tr><td colspan="9" class="muted">찾는 가맹점이 없습니다</td></tr>`}
       </tbody></table></div>
-      ${list.length > limit ? `<button type="button" class="ns-more" id="nsMore">더 보기 (${nW(limit)} / ${nW(list.length)})</button>` : ''}` : '<p class="muted small">상세 내역이 없습니다.</p>'}`;
+      <div class="ns-morebox">${list.length > limit ? `<button type="button" class="ns-more" id="nsMore">더 보기 (${nW(limit)} / ${nW(list.length)})</button>` : ''}</div>` : '<p class="muted small">상세 내역이 없습니다.</p>'}`;
+    const more = () => { const m = box.querySelector('#nsMore'); if (m) m.onclick = () => { limit += 500; draw(true); }; };
+    if (partial) { swapParts(box, html, ['.ns-dsum', '.ns-dwrap', '.ns-morebox']); more(); return; }
+    box.innerHTML = html; more();
     box.querySelectorAll('[data-nk]').forEach((b) => b.onclick = () => { kind = st.nsKind = b.dataset.nk; limit = 200; draw(); });
-    const more = box.querySelector('#nsMore'); if (more) more.onclick = () => { limit += 500; draw(); };
-    const qi = box.querySelector('#nsQ'); if (qi) qi.oninput = () => { q = qi.value.trim(); limit = 200; const pos = qi.selectionStart; draw(); const n = box.querySelector('#nsQ'); n.focus(); n.setSelectionRange(pos, pos); };
+    const qi = box.querySelector('#nsQ'); if (qi) qi.oninput = () => { q = qi.value.trim(); limit = 200; draw(true); };
     const xb = box.querySelector('#nsXls'); if (xb) xb.onclick = async () => {
       const X = await loadXLSX(), wb = X.utils.book_new();
       if (kinds.length > 1) X.utils.book_append_sheet(wb, X.utils.json_to_sheet(merged.map((x) => ({ 가맹점명: x.m, 사업자번호: bizF(x.b), 첫결제일: x.f, ...Object.fromEntries(kinds.map(([k, l]) => [l, x.v[k] || 0])), 합계: x.t, 비고: x.notes.join(' · ') }))), '전체');
@@ -2739,7 +2741,11 @@ async function naverAdminView(el) {
       </tbody></table></section>
       <p class="ns-foot"><b class="ns-portal">●</b> 포털 가입 대리점 · 줄을 누르면 대리점 화면 그대로 보입니다${isSuper() ? ' · <button type="button" class="link danger" id="nsDel">이 달 삭제</button>' : ''}</p>` : '<div class="card empty">아직 올린 네이버 정산이 없습니다.</div>'}`;
   const sel = el.querySelector('#nsMon'); if (sel) sel.onchange = () => { st.nsMon = sel.value; render(); };
-  const qi = el.querySelector('#nsQ'); if (qi) qi.onchange = () => { st.nsQ = qi.value; render(); };
+  // 검색: 다시 그리지 않고 줄만 숨김 (한글 입력 중에도 바로 걸러짐)
+  const qi = el.querySelector('#nsQ'); if (qi) qi.oninput = () => {
+    st.nsQ = qi.value; const k = qi.value.replace(/\s/g, '').toLowerCase();
+    el.querySelectorAll('[data-nsag]').forEach((tr) => { tr.hidden = !!k && !tr.textContent.replace(/\s/g, '').toLowerCase().includes(k); });
+  };
   const mi = el.querySelector('#nsMine'); if (mi) mi.onchange = () => { st.nsMine = mi.checked; render(); };
   el.querySelectorAll('[data-nsag]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('[data-nsadj]')) return; st.nsAg = tr.dataset.nsag; st[`nsM_${st.nsAg}`] = M.month; render(); });
   el.querySelectorAll('[data-nsadj]').forEach((b) => b.onclick = () => {
@@ -3286,6 +3292,11 @@ function rankCard(snap) {
     <ol class="rk-list">${html}</ol>
     <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
 }
+// 검색창은 그대로 두고 결과 부분만 바꿔 끼움 — 한글 입력(조합) 중에 입력칸을 다시 그리면 글자가 깨져 검색이 안 됨
+function swapParts(box, html, sels) {
+  const t = document.createElement('div'); t.innerHTML = html;
+  for (const sel of sels) { const a = box.querySelector(sel), b = t.querySelector(sel); if (a && b) a.replaceWith(b); }
+}
 function bindRank(root) {
   const box = root.querySelector('#rkBox'); if (!box) return;
   const redraw = () => { box.innerHTML = rankCard(rankSnap); bindRank(root); };
@@ -3293,7 +3304,11 @@ function bindRank(root) {
   box.querySelectorAll('[data-rkv]').forEach((b) => b.onclick = () => { st.rkView = b.dataset.rkv; redraw(); });
   box.querySelectorAll('[data-rkall]').forEach((b) => b.onclick = () => { st.rkAll = !st.rkAll; redraw(); });
   const q = box.querySelector('.rk-q');
-  if (q) q.oninput = () => { st.rkQ = q.value; const pos = q.selectionStart; redraw(); const q2 = box.querySelector('.rk-q'); q2.focus(); q2.setSelectionRange(pos, pos); };
+  if (q) q.oninput = () => {
+    st.rkQ = q.value;
+    swapParts(box, rankCard(rankSnap), ['.rk-ours', '.rk-list', '.rk-foot']);
+    bindRank(root);   // 바뀐 부분의 버튼 다시 연결 (검색창은 그대로)
+  };
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
   box.querySelectorAll('[data-rkmode]').forEach((b) => b.onclick = () => { st.rkMode = b.dataset.rkmode; box.innerHTML = myRankCard(myRank); bindRank(root); });
   box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
@@ -3793,7 +3808,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=8142dad'), import('./docfill.js?v=8142dad'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=adfa630'), import('./docfill.js?v=adfa630'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -3944,7 +3959,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=8142dad')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=adfa630')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4623,7 +4638,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=8142dad');
+  const V = await import('./viewer.js?v=adfa630');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4765,7 +4780,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=8142dad');
+    const V = await import('./viewer.js?v=adfa630');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
