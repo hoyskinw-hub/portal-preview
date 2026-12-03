@@ -1,7 +1,7 @@
 {
   "name": "KICC 파트너센터",
   "short_name": "파트너센터",
-  "description": "KICC 채널영업2팀 대리점 파트너센터",
+  "description": "KICC 대리점 파트너센터",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
