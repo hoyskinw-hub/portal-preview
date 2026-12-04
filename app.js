@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c15430b';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=99af857';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -342,11 +342,11 @@ function renderAuth(mode) {
 // ---------------- 본사 직원 초대 (총관리자) ----------------
 // Edge Function 'invite'가 계정을 본사 담당자로 만들고 초대 링크를 돌려줌 → 네이버웍스 메일·메신저로 전달
 function inviteHq() {
-  modal('본사 직원 초대', `<p class="hint">회사 메일로 초대 링크를 만듭니다. 받은 사람은 링크를 눌러 <b>비밀번호만 정하면</b> 바로 본사 담당자로 사용합니다. 담당 대리점은 [대리점 관리]에서 지정하세요.</p>
+  modal('본사 직원 초대', `<p class="hint">회사 메일로 <b>초대 메일을 바로 보냅니다.</b> 받은 사람은 메일의 버튼을 눌러 <b>비밀번호만 정하면</b> 바로 본사 담당자로 사용합니다. 담당 대리점은 [담당자 매핑]에서 지정하세요.</p>
     <label class="field"><span><em class="rq req">필수</em>이름</span><input name="name" required maxlength="30" autocomplete="off" placeholder="홍길동"></label>
     <label class="field"><span><em class="rq req">필수</em>회사 메일</span><input name="email" type="email" required autocomplete="off" placeholder="name@kicc.co.kr" pattern="[^@\\s]+@kicc\\.co\\.kr"></label>
     <label class="field"><span><em class="rq opt">선택</em>연락처</span><input name="phone" type="tel" autocomplete="off"></label>
-    <p class="muted small">이미 초대했는데 링크를 놓쳤다면 같은 메일로 다시 초대하면 새 링크가 만들어집니다.</p>`, async (v) => {
+    <p class="muted small">메일을 못 받았거나 링크가 만료됐다면 같은 메일로 다시 초대하면 새 메일이 갑니다.</p>`, async (v) => {
     const email = String(v.email || '').trim().toLowerCase();
     if (!/@kicc\.co\.kr$/.test(email)) throw new Error('회사 메일(@kicc.co.kr)만 초대할 수 있습니다.');
     const base = location.href.split(/[?#]/)[0];
@@ -354,16 +354,17 @@ function inviteHq() {
     let msg = data?.error;
     if (error && !msg) { try { msg = (await error.context?.json())?.error; } catch {} msg ||= /not found|404|Failed to send/i.test(error.message) ? '초대 기능(서버 함수 invite)이 아직 설치되지 않았습니다.' : error.message; }
     if (msg) throw new Error(msg);
-    setTimeout(() => inviteLinkDialog(data), 50);
+    if (data.sent) toast(`${data.name}님(${data.email})에게 초대 메일을 보냈습니다.`);
+    else setTimeout(() => inviteLinkDialog(data), 50);
     render();
   });
 }
 function inviteLinkDialog(d) {
   const site = location.href.split(/[?#]/)[0];
-  const body = `${d.name}님, KICC 파트너센터 본사 계정 초대입니다.\n\n아래 링크를 눌러 비밀번호를 정하면 바로 사용할 수 있습니다. (링크는 1시간 동안만 유효)\n${d.link}\n\n이후 접속 주소: ${site}\n아이디: ${d.email}`;
+  const body = `${d.name}님, KICC 파트너센터 본사 계정 초대입니다.\n\n아래 링크를 눌러 비밀번호를 정하면 바로 사용할 수 있습니다. (링크는 24시간 동안만 유효)\n${d.link}\n\n이후 접속 주소: ${site}\n아이디: ${d.email}`;
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal card inv-box"><h3>✅ 초대 링크를 만들었습니다</h3>
-    <p class="hint"><b>${esc(d.name)}</b> (${esc(d.email)}) — 아래 안내문을 복사해 <b>네이버웍스 메일이나 메신저</b>로 보내 주세요. 링크는 <b>1시간 동안만</b> 유효합니다. 지나면 같은 메일로 다시 초대하면 됩니다.</p>
+  bg.innerHTML = `<div class="modal card inv-box"><h3>✅ 초대 링크를 만들었습니다</h3>${d.mailError ? `<p class="hl small">메일 자동 발송이 안 돼서 링크로 대신 만들었습니다. (${esc(d.mailError)})</p>` : ''}
+    <p class="hint"><b>${esc(d.name)}</b> (${esc(d.email)}) — 아래 안내문을 복사해 <b>네이버웍스 메일이나 메신저</b>로 보내 주세요. 링크는 <b>24시간 동안만</b> 유효합니다. 지나면 같은 메일로 다시 초대하면 됩니다.</p>
     <textarea class="inv-txt" readonly rows="8">${esc(body)}</textarea>
     <div class="inv-act"><button type="button" class="btn primary" id="invCopy">안내문 복사</button><a class="btn" href="mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent('[KICC 파트너센터] 본사 계정 초대')}&body=${encodeURIComponent(body)}">메일 앱으로 보내기</a><button type="button" class="btn" id="invClose">닫기</button></div></div>`;
   document.body.appendChild(bg);
@@ -3039,7 +3040,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=c15430b')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=99af857')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3065,7 +3066,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=c15430b')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=99af857')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4116,7 +4117,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=c15430b'), import('./docfill.js?v=c15430b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=99af857'), import('./docfill.js?v=99af857'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4267,7 +4268,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c15430b')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=99af857')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4946,7 +4947,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c15430b');
+  const V = await import('./viewer.js?v=99af857');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5088,7 +5089,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c15430b');
+    const V = await import('./viewer.js?v=99af857');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
