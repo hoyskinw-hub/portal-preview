@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=adc2210';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=5863c11';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -1270,7 +1270,7 @@ async function viewHqMap(main) {
     main.querySelectorAll('.hm2-row').forEach((r) => { r.hidden = !!k && !r.textContent.replace(/\s/g, '').toLowerCase().includes(k); }); upd(); };
   const cks = () => [...main.querySelectorAll('.hm2-row:not([hidden]) .hm-ck:checked')].map((c) => c.closest('.hm2-row').dataset.hm);
   const upd = () => { const n = cks().length; main.querySelector('.hm2-move').hidden = !n; main.querySelector('#hmN').textContent = n; };
-  qi.oninput = filt; filt();
+  liveSearch(qi, filt); filt();
   main.querySelectorAll('.hm-ck').forEach((c) => c.onchange = upd);
   main.querySelector('#hmAll').onchange = (e) => { main.querySelectorAll('.hm2-row:not([hidden]) .hm-ck').forEach((c) => { c.checked = e.target.checked; }); upd(); };
   main.querySelectorAll('[data-hs]').forEach((b) => b.onclick = () => { st.hmSel = b.dataset.hs; st.hmQ = ''; render(); });
@@ -1468,7 +1468,7 @@ async function viewMenus(main) {
     applyTo(trs, (tr) => { tr.querySelector(`input[data-k="${k}"]`).checked = v; }, `${sel.length ? '선택한' : '보이는'} 대리점의 '${label}' 메뉴를 ${v ? '켤까요' : '끌까요'}?`);
   });
   const q = main.querySelector('.mn-q');
-  q.oninput = () => { const t = agNorm(q.value); rowsAll().forEach((tr) => { tr.hidden = !agMatch(tr.dataset.code, tr.cells[1].textContent.replace(/^\s*\S+\s*/, ''), t); }); sync(); };
+  liveSearch(q, () => { const t = agNorm(q.value); rowsAll().forEach((tr) => { tr.hidden = !agMatch(tr.dataset.code, tr.cells[1].textContent.replace(/^\s*\S+\s*/, ''), t); }); sync(); });
   q.dataset.enh = '1';
 }
 
@@ -2855,7 +2855,7 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
     if (partial) { swapParts(box, html, ['.ns-dsum', '.ns-dwrap', '.ns-morebox']); more(); return; }
     box.innerHTML = html; more();
     box.querySelectorAll('[data-nk]').forEach((b) => b.onclick = () => { kind = st.nsKind = b.dataset.nk; limit = 200; draw(); });
-    const qi = box.querySelector('#nsQ'); if (qi) qi.oninput = () => { q = qi.value.trim(); limit = 200; draw(true); };
+    liveSearch(box.querySelector('#nsQ'), (e) => { q = e.target.value.trim(); limit = 200; draw(true); });
     const xb = box.querySelector('#nsXls'); if (xb) xb.onclick = async () => {
       const X = await loadXLSX(), wb = X.utils.book_new();
       if (kinds.length > 1) X.utils.book_append_sheet(wb, X.utils.json_to_sheet(merged.map((x) => ({ 가맹점명: x.m, 사업자번호: bizF(x.b), 첫결제일: x.f, ...Object.fromEntries(kinds.map(([k, l]) => [l, x.v[k] || 0])), 합계: x.t, 비고: x.notes.join(' · ') }))), '전체');
@@ -2897,10 +2897,10 @@ async function naverAdminView(el) {
       <p class="ns-foot"><b class="ns-portal">●</b> 포털 가입 대리점 · 줄을 누르면 대리점 화면 그대로 보입니다${isSuper() ? ' · <button type="button" class="link danger" id="nsDel">이 달 삭제</button>' : ''}</p>` : '<div class="card empty">아직 올린 네이버 정산이 없습니다.</div>'}`;
   const sel = el.querySelector('#nsMon'); if (sel) sel.onchange = () => { st.nsMon = sel.value; render(); };
   // 검색: 다시 그리지 않고 줄만 숨김 (한글 입력 중에도 바로 걸러짐)
-  const qi = el.querySelector('#nsQ'); if (qi) qi.oninput = () => {
+  const qi = el.querySelector('#nsQ'); if (qi) liveSearch(qi, () => {
     st.nsQ = qi.value; const k = qi.value.replace(/\s/g, '').toLowerCase();
     el.querySelectorAll('[data-nsag]').forEach((tr) => { tr.hidden = !!k && !tr.textContent.replace(/\s/g, '').toLowerCase().includes(k); });
-  };
+  });
   const mi = el.querySelector('#nsMine'); if (mi) mi.onchange = () => { st.nsMine = mi.checked; render(); };
   el.querySelectorAll('[data-nsag]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('[data-nsadj]')) return; st.nsAg = tr.dataset.nsag; st[`nsM_${st.nsAg}`] = M.month; render(); });
   el.querySelectorAll('[data-nsadj]').forEach((b) => b.onclick = () => {
@@ -3384,7 +3384,7 @@ function rankMapDialog(done) {
   const apply = () => { const t = rkNorm(q.value); box.querySelectorAll('.rkm-row').forEach((el) => { el.hidden = !((filter === 'all' || el.dataset.s === filter) && (!t || el.dataset.q.includes(t))); });
     document.querySelectorAll('[data-rkf]').forEach((b) => b.classList.toggle('on', b.dataset.rkf === filter)); };
   document.querySelectorAll('[data-rkf]').forEach((b) => b.onclick = () => { filter = b.dataset.rkf; apply(); });
-  q.oninput = apply; apply();
+  liveSearch(q, apply); apply();
   return w;
 }
 
@@ -3450,6 +3450,17 @@ function rankCard(snap) {
     <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
 }
 // 검색창은 그대로 두고 결과 부분만 바꿔 끼움 — 한글 입력(조합) 중에 입력칸을 다시 그리면 글자가 깨져 검색이 안 됨
+// 한글 입력 안전 검색: 글자를 조합하는 동안에는 화면을 건드리지 않고, 한 글자가 완성될 때마다 검색
+// (조합 중 화면을 바꾸면 'ㅈㅜㅈㅓㅁ'처럼 자모가 풀어짐 — 사이트의 모든 즉시 검색칸은 이것을 씀)
+function liveSearch(inp, fn) {
+  if (!inp) return;
+  inp._ls = fn;   // 같은 칸에 다시 연결하면 처리 함수만 바꿈 (이벤트 중복 방지)
+  if (inp._lsOn) return; inp._lsOn = true;
+  let comp = false;
+  inp.addEventListener('compositionstart', () => { comp = true; });
+  inp.addEventListener('compositionend', (e) => { comp = false; inp._ls(e); });
+  inp.addEventListener('input', (e) => { if (comp || e.isComposing) return; inp._ls(e); });
+}
 function swapParts(box, html, sels) {
   const t = document.createElement('div'); t.innerHTML = html;
   for (const sel of sels) { const a = box.querySelector(sel), b = t.querySelector(sel); if (a && b) a.replaceWith(b); }
@@ -3461,11 +3472,11 @@ function bindRank(root) {
   box.querySelectorAll('[data-rkv]').forEach((b) => b.onclick = () => { st.rkView = b.dataset.rkv; redraw(); });
   box.querySelectorAll('[data-rkall]').forEach((b) => b.onclick = () => { st.rkAll = !st.rkAll; redraw(); });
   const q = box.querySelector('.rk-q');
-  if (q) q.oninput = () => {
+  if (q) liveSearch(q, () => {
     st.rkQ = q.value;
     swapParts(box, rankCard(rankSnap), ['.rk-ours', '.rk-list', '.rk-foot']);
     bindRank(root);   // 바뀐 부분의 버튼 다시 연결 (검색창은 그대로)
-  };
+  });
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
   box.querySelectorAll('[data-rkmode]').forEach((b) => b.onclick = () => { st.rkMode = b.dataset.rkmode; box.innerHTML = myRankCard(myRank); bindRank(root); });
   box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
@@ -3965,7 +3976,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=adc2210'), import('./docfill.js?v=adc2210'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=5863c11'), import('./docfill.js?v=5863c11'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4116,7 +4127,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=adc2210')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5863c11')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4795,7 +4806,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=adc2210');
+  const V = await import('./viewer.js?v=5863c11');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4937,7 +4948,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=adc2210');
+    const V = await import('./viewer.js?v=5863c11');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5308,7 +5319,7 @@ function agSearchify(sel) {
     if (sel.value !== prev) { prev = sel.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
   };
   inp.onfocus = () => { inp.select(); cur = Math.max(0, [...sel.options].filter((o) => o.value).findIndex((o) => o.value === sel.value)); draw(''); };
-  inp.oninput = (e) => { e.stopPropagation(); cur = 0; draw(agNorm(inp.value)); };
+  liveSearch(inp, (e) => { e.stopPropagation?.(); cur = 0; draw(agNorm(inp.value)); });
   inp.onchange = (e) => e.stopPropagation(); // 검색칸 자체 변경은 바깥 화면에 알리지 않음(값은 select로만)
   inp.onblur = () => setTimeout(() => { list.hidden = true; inp.value = label(); }, 120);
   inp.onkeydown = (e) => {
@@ -5326,8 +5337,8 @@ function agFilterify(pickBox) {
   if (pickBox.dataset.enh) return; pickBox.dataset.enh = '1';
   const inp = document.createElement('input'); Object.assign(inp, { type: 'text', autocomplete: 'off', className: 'agc-filter', placeholder: '코드 또는 대리점명으로 찾기 (전체 선택·해제는 보이는 대리점에만 적용)' });
   pickBox.parentNode.insertBefore(inp, pickBox);
-  inp.oninput = () => { const q = agNorm(inp.value);
-    pickBox.querySelectorAll('label').forEach((l) => { const c = l.querySelector('input'); l.hidden = !agMatch(c?.value, l.textContent, q); }); };
+  liveSearch(inp, () => { const q = agNorm(inp.value);
+    pickBox.querySelectorAll('label').forEach((l) => { const c = l.querySelector('input'); l.hidden = !agMatch(c?.value, l.textContent, q); }); });
   inp.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); };
 }
 const agEnhance = () => {
