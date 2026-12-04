@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c991785';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3fa1a50';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -1229,67 +1229,79 @@ async function viewHqMap(main) {
   if (m.error) { main.innerHTML = '<div class="card empty">담당자 매핑을 쓰려면 데이터베이스 변경(v33)을 먼저 적용해야 합니다.</div>'; return; }
   const rows = m.data || [], leads = l.data || [], dir = new Map((d.data || []).map((x) => [String(x.code), x.name]));
   agencies.forEach((a) => { if (!dir.has(String(a.code))) dir.set(String(a.code), a.name); });
+  rows.forEach((r) => { if (!dir.has(r.agency_code)) dir.set(r.agency_code, ''); });
   const joined = new Set((p.data || []).filter((x) => x.status === 'approved').map((x) => x.contact_name));
-  const teams = [...new Set([...rows.map((r) => r.team), ...leads.map((x) => x.team), '채널영업1팀', '채널영업2팀'].filter(Boolean))].sort();
-  const names = [...new Set(rows.map((r) => r.mgr_name).filter(Boolean))].sort();
-  const byTeam = teams.map((t) => [t, names.map((n) => [n, rows.filter((r) => r.team === t && r.mgr_name === n).length]).filter(([, c]) => c)]).filter(([, a]) => a.length);
+  // 담당자 목록: 매핑에 있는 이름 + 이번에 새로 추가한 이름(st.hmExtra)
+  const extra = st.hmExtra || [];
+  const mgrTeam = new Map();
+  rows.forEach((r) => { if (r.mgr_name && !mgrTeam.has(r.mgr_name)) mgrTeam.set(r.mgr_name, r.team); });
+  extra.forEach(([n, t]) => { if (!mgrTeam.has(n)) mgrTeam.set(n, t); });
+  const teams = [...new Set([...mgrTeam.values(), ...leads.map((x) => x.team), '채널영업1팀', '채널영업2팀'].filter(Boolean))].sort();
+  const cnt = (n) => rows.filter((r) => r.mgr_name === n).length;
   const unmapped = [...dir.keys()].filter((c) => !rows.some((r) => r.agency_code === c)).sort((a, b) => Number(a) - Number(b));
-  const f = st.hmF || '';
-  main.innerHTML = `<div class="iss-head"><div><h2>🧭 담당자 매핑</h2><p>대리점코드별 담당 매니저·팀입니다. 본사 담당자는 <b>자기 이름</b>으로 된 대리점을, 팀장은 <b>자기 팀</b> 대리점 전체를 봅니다. 이름은 초대할 때 적은 이름과 같아야 합니다.<br>여기서 고친 줄은 <b>🔒 고정</b>되어, 네이버 정산을 새로 올려도 바뀌지 않습니다.</p></div></div>
-    <div class="hm-top">
-      <section class="card hm-sum"><h3>팀별 담당 현황 <small class="muted">${rows.length}곳 · 이름을 누르면 걸러 봅니다</small></h3>
-        ${byTeam.map(([t, a]) => `<div class="hm-team"><b>${esc(t)}</b>${leads.filter((x) => x.team === t).map((x) => `<span class="hm-lead" title="팀장 — 팀 전체를 봄">👑 ${esc(x.name)}</span>`).join('')}
-          <div class="hm-chips">${a.map(([n, c]) => `<button type="button" class="hm-chip ${f === n ? 'on' : ''}" data-hmf="${esc(n)}">${esc(n)} <small>${c}</small>${joined.has(n) ? '<i title="사이트 가입함">●</i>' : ''}</button>`).join('')}</div></div>`).join('')}
-        <p class="muted small">● = 사이트에 가입한 본사 계정 · 매핑 없는 전사 대리점 ${unmapped.length}곳</p></section>
-      <section class="card hm-leads"><h3>팀장 <small class="muted">팀 전체 열람</small></h3>
-        ${leads.map((x) => `<div class="hm-lrow"><span>👑 <b>${esc(x.name)}</b> · ${esc(x.team)}</span><button type="button" class="link danger" data-hmldel="${esc(x.name)}">빼기</button></div>`).join('') || '<p class="muted small">없음</p>'}
-        <button type="button" class="btn small" id="hmLeadAdd">＋ 팀장 추가</button></section>
-    </div>
-    <div class="hm-tool"><input type="search" id="hmQ" class="ns-search" placeholder="코드·대리점명·담당자" value="${esc(st.hmQ || '')}">
-      <select id="hmTeam"><option value="">모든 팀</option>${teams.map((t) => `<option ${st.hmT === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      ${f ? `<button type="button" class="chip on" id="hmClr">${esc(f)} ✕</button>` : ''}
-      <span class="hm-bulk" hidden><b id="hmN">0</b>곳 선택 → 담당자 <input list="hmNames" id="hmBN" class="hm-in" placeholder="이름"> 팀 <select id="hmBT">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select> <button type="button" class="btn small primary" id="hmBGo">일괄 변경</button></span>
-      <button type="button" class="btn small" id="hmAdd" style="margin-left:auto">＋ 대리점 추가</button></div>
-    <datalist id="hmNames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    <section class="card ns-list hm-list"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" id="hmAll"></th><th>코드</th><th>대리점</th><th>담당자</th><th>팀</th><th>근거</th><th></th></tr></thead><tbody>
-      ${rows.filter((r) => (!f || r.mgr_name === f) && (!st.hmT || r.team === st.hmT)).map((r) => `<tr data-hm="${esc(r.agency_code)}">
-        <td><input type="checkbox" class="hm-ck"></td><td class="mono">${esc(r.agency_code)}</td><td>${esc(dir.get(r.agency_code) || '')}</td>
-        <td><input class="hm-in" list="hmNames" data-k="mgr_name" value="${esc(r.mgr_name)}"></td>
-        <td><select data-k="team">${teams.map((t) => `<option ${t === r.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-        <td class="muted small">${esc(r.src_month || '')}${r.locked ? ' · 🔒' : ''}</td>
-        <td><button type="button" class="link danger" data-hmdel>삭제</button></td></tr>`).join('')}
-    </tbody></table></section>`;
-  const filt = () => { const k = (main.querySelector('#hmQ').value || '').replace(/\s/g, '').toLowerCase(); st.hmQ = main.querySelector('#hmQ').value;
-    main.querySelectorAll('tr[data-hm]').forEach((tr) => { tr.hidden = !!k && !(tr.textContent + [...tr.querySelectorAll('input.hm-in')].map((i) => i.value).join('')).replace(/\s/g, '').toLowerCase().includes(k); }); };
-  main.querySelector('#hmQ').oninput = filt; filt();
-  main.querySelector('#hmTeam').onchange = (e) => { st.hmT = e.target.value || null; render(); };
-  main.querySelectorAll('[data-hmf]').forEach((b) => b.onclick = () => { st.hmF = st.hmF === b.dataset.hmf ? null : b.dataset.hmf; render(); });
-  const clr = main.querySelector('#hmClr'); if (clr) clr.onclick = () => { st.hmF = null; render(); };
-  const save = async (codes, patch) => { const { error } = await sb.from('hq_agency_map').update({ ...patch, locked: true, src_month: '본사 지정', updated_at: new Date().toISOString() }).in('agency_code', codes); if (error) throw error; };
-  main.querySelectorAll('tr[data-hm] [data-k]').forEach((inp) => inp.onchange = async () => {
-    const tr = inp.closest('tr'); try { await save([tr.dataset.hm], { [inp.dataset.k]: inp.value.trim() }); tr.querySelector('td:nth-child(6)').textContent = '본사 지정 · 🔒'; toast('저장했습니다.'); } catch (e) { fail(e); }
-  });
-  main.querySelectorAll('[data-hmdel]').forEach((b) => b.onclick = async () => { const c = b.closest('tr').dataset.hm; if (!confirm(`${c} ${dir.get(c) || ''} 매핑을 지울까요? (담당 본사 직원이 이 대리점을 못 보게 됩니다)`)) return;
-    const { error } = await sb.from('hq_agency_map').delete().eq('agency_code', c); if (error) return fail(error); toast('지웠습니다.'); render(); });
-  const bulk = main.querySelector('.hm-bulk'), cks = () => [...main.querySelectorAll('tr[data-hm]:not([hidden]) .hm-ck:checked')].map((c) => c.closest('tr').dataset.hm);
-  const upd = () => { const n = cks().length; bulk.hidden = !n; main.querySelector('#hmN').textContent = n; };
+  const sel = st.hmSel || '__all';   // '__all' 전체 · '__none' 미지정 · 담당자 이름
+  const q = st.hmQ || '';
+  const list = sel === '__none' ? unmapped.map((c) => ({ agency_code: c, mgr_name: '', team: '', src_month: '' }))
+    : rows.filter((r) => sel === '__all' || r.mgr_name === sel);
+  const title = sel === '__all' ? `전체 매핑 ${rows.length}곳` : sel === '__none' ? `담당자 없는 대리점 ${unmapped.length}곳` : `${sel} · ${mgrTeam.get(sel) || ''}`;
+  const targets = [...mgrTeam.keys()].sort((a, b) => (mgrTeam.get(a) || '').localeCompare(mgrTeam.get(b) || '') || a.localeCompare(b));
+  main.innerHTML = `<div class="iss-head"><div><h2>🧭 담당자 매핑</h2><p>왼쪽에서 담당자를 고르고, 오른쪽에서 대리점을 체크해 <b>다른 담당자에게 옮기면</b> 됩니다. 본사 직원은 자기 이름의 대리점을, 👑 팀장은 팀 전체를 봅니다. 여기서 옮긴 대리점은 고정되어 네이버 정산을 올려도 바뀌지 않습니다.</p></div></div>
+    <div class="hm2">
+      <aside class="card hm2-side">
+        <button type="button" class="hm2-it ${sel === '__all' ? 'on' : ''}" data-hs="__all"><span>전체</span><small>${rows.length}</small></button>
+        <button type="button" class="hm2-it warn ${sel === '__none' ? 'on' : ''}" data-hs="__none"><span>담당자 없음</span><small>${unmapped.length}</small></button>
+        ${teams.map((t) => { const lead = leads.find((x) => x.team === t); const ms = targets.filter((n) => mgrTeam.get(n) === t);
+          return `<div class="hm2-team"><div class="hm2-th"><b>${esc(t)}</b>${lead ? `<button type="button" class="hm2-lead" data-hlead="${esc(t)}" title="팀장 — 팀 전체를 봅니다 (눌러서 변경)">👑 ${esc(lead.name)}</button>` : `<button type="button" class="link small" data-hlead="${esc(t)}">팀장 지정</button>`}</div>
+          ${ms.map((n) => `<button type="button" class="hm2-it ${sel === n ? 'on' : ''}" data-hs="${esc(n)}"><span>${esc(n)}${joined.has(n) ? ' <i class="hm2-on" title="사이트 가입함">●</i>' : ''}</span><small>${cnt(n)}</small></button>`).join('') || '<p class="muted small" style="margin:4px 10px">담당자 없음</p>'}</div>`; }).join('')}
+        <button type="button" class="btn small block" id="hmNewMgr" style="margin-top:10px">＋ 담당자 추가</button>
+        <p class="muted small hm2-legend">● 사이트 가입함 · 👑 팀장</p>
+      </aside>
+      <section class="card hm2-main">
+        <div class="hm2-head"><h3>${esc(title)}</h3><input type="search" id="hmQ" class="ns-search" placeholder="코드·대리점명 찾기" value="${esc(q)}"></div>
+        <div class="hm2-bar"><label class="hm2-all"><input type="checkbox" id="hmAll"> 전체 선택</label>
+          <span class="hm2-move" hidden><b id="hmN">0</b>곳을 <select id="hmTo"><option value="">— 옮길 담당자 —</option>${teams.map((t) => `<optgroup label="${esc(t)}">${targets.filter((n) => mgrTeam.get(n) === t).map((n) => `<option ${n === sel ? 'disabled' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}${sel !== '__none' ? '<option value="__none">담당자 없음으로 빼기</option>' : ''}</select>
+          <button type="button" class="btn small primary" id="hmGo">옮기기</button></span></div>
+        <div class="hm2-list">${list.map((r) => `<label class="hm2-row" data-hm="${esc(r.agency_code)}"><input type="checkbox" class="hm-ck"><span class="hm2-code">${esc(r.agency_code)}</span><span class="hm2-name">${esc(dir.get(r.agency_code) || '')}</span>
+            ${sel === '__all' ? `<span class="hm2-who">${esc(r.mgr_name)}</span>` : ''}${r.locked ? '<span class="hm2-lock" title="본사 지정 — 정산을 올려도 안 바뀜">🔒</span>' : ''}</label>`).join('') || '<p class="muted" style="padding:16px">대리점이 없습니다.</p>'}</div>
+      </section>
+    </div>`;
+  const qi = main.querySelector('#hmQ');
+  const filt = () => { st.hmQ = qi.value; const k = qi.value.replace(/\s/g, '').toLowerCase();
+    main.querySelectorAll('.hm2-row').forEach((r) => { r.hidden = !!k && !r.textContent.replace(/\s/g, '').toLowerCase().includes(k); }); upd(); };
+  const cks = () => [...main.querySelectorAll('.hm2-row:not([hidden]) .hm-ck:checked')].map((c) => c.closest('.hm2-row').dataset.hm);
+  const upd = () => { const n = cks().length; main.querySelector('.hm2-move').hidden = !n; main.querySelector('#hmN').textContent = n; };
+  qi.oninput = filt; filt();
   main.querySelectorAll('.hm-ck').forEach((c) => c.onchange = upd);
-  main.querySelector('#hmAll').onchange = (e) => { main.querySelectorAll('tr[data-hm]:not([hidden]) .hm-ck').forEach((c) => { c.checked = e.target.checked; }); upd(); };
-  main.querySelector('#hmBGo').onclick = async () => { const codes = cks(), n = main.querySelector('#hmBN').value.trim(), t = main.querySelector('#hmBT').value;
-    if (!n) return fail(new Error('담당자 이름을 넣어 주세요.')); if (!confirm(`${codes.length}곳의 담당자를 '${n}' (${t})(으)로 바꿀까요?`)) return;
-    try { await save(codes, { mgr_name: n, team: t }); toast(`${codes.length}곳 변경했습니다.`); render(); } catch (e) { fail(e); } };
-  main.querySelector('#hmAdd').onclick = () => modal('대리점 매핑 추가', `<label class="field"><span>대리점 코드</span><input name="code" list="hmUn" required autocomplete="off" placeholder="코드 또는 이름"></label>
-      <datalist id="hmUn">${unmapped.map((c) => `<option value="${esc(c)}">${esc(c)} ${esc(dir.get(c) || '')}</option>`).join('')}</datalist>
-      <label class="field"><span>담당자</span><input name="mgr" list="hmNames" required></label>
+  main.querySelector('#hmAll').onchange = (e) => { main.querySelectorAll('.hm2-row:not([hidden]) .hm-ck').forEach((c) => { c.checked = e.target.checked; }); upd(); };
+  main.querySelectorAll('[data-hs]').forEach((b) => b.onclick = () => { st.hmSel = b.dataset.hs; st.hmQ = ''; render(); });
+  main.querySelector('#hmGo').onclick = async () => {
+    const codes = cks(), to = main.querySelector('#hmTo').value;
+    if (!to) return fail(new Error('옮길 담당자를 골라 주세요.'));
+    try {
+      if (to === '__none') {
+        if (!confirm(`${codes.length}곳을 담당자 없음으로 뺄까요? 해당 본사 직원이 이 대리점들을 못 보게 됩니다.`)) return;
+        const { error } = await sb.from('hq_agency_map').delete().in('agency_code', codes); if (error) throw error;
+      } else {
+        const now = new Date().toISOString();
+        const { error } = await sb.from('hq_agency_map').upsert(codes.map((c) => ({ agency_code: c, mgr_name: to, team: mgrTeam.get(to) || '', src_month: '본사 지정', locked: true, updated_at: now })));
+        if (error) throw error;
+      }
+      toast(`${codes.length}곳을 ${to === '__none' ? '담당자 없음으로' : to + ' 담당으로'} 옮겼습니다.`); render();
+    } catch (e) { fail(e); }
+  };
+  main.querySelector('#hmNewMgr').onclick = () => modal('담당자 추가', `<p class="hint">새 담당자를 목록에 추가합니다. 추가한 뒤 '담당자 없음'이나 다른 담당자 목록에서 대리점을 체크해 옮기면 됩니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
+      <label class="field"><span>이름</span><input name="name" required autocomplete="off"></label>
       <label class="field"><span>팀</span><select name="team">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>`, async (v) => {
-    const code = String(v.code).trim().split(/\s/)[0];
-    const { error } = await sb.from('hq_agency_map').upsert({ agency_code: code, mgr_name: v.mgr.trim(), team: v.team, src_month: '본사 지정', locked: true, updated_at: new Date().toISOString() });
-    if (error) throw error; toast('추가했습니다.'); render(); });
-  main.querySelector('#hmLeadAdd').onclick = () => modal('팀장 추가', `<p class="hint">팀장은 그 팀 대리점 전체를 봅니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
-      <label class="field"><span>이름</span><input name="name" required></label><label class="field"><span>팀</span><select name="team">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>`, async (v) => {
-    const { error } = await sb.from('hq_leads').upsert({ name: v.name.trim(), team: v.team }); if (error) throw error; toast('추가했습니다.'); render(); });
-  main.querySelectorAll('[data-hmldel]').forEach((b) => b.onclick = async () => { if (!confirm(`${b.dataset.hmldel} 팀장 지정을 뺄까요?`)) return;
-    const { error } = await sb.from('hq_leads').delete().eq('name', b.dataset.hmldel); if (error) return fail(error); render(); });
+    const n = v.name.trim(); if (!n) throw new Error('이름을 넣어 주세요.');
+    st.hmExtra = [...extra, [n, v.team]]; st.hmSel = '__none'; render();
+  });
+  main.querySelectorAll('[data-hlead]').forEach((b) => b.onclick = () => { const t = b.dataset.hlead, cur = leads.find((x) => x.team === t);
+    modal(`${t} 팀장`, `<p class="hint">팀장은 ${esc(t)} 대리점 전체를 봅니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
+      <label class="field"><span>팀장 이름</span><input name="name" value="${esc(cur?.name || '')}" autocomplete="off" placeholder="비우면 팀장 지정 해제"></label>`, async (v) => {
+      if (cur) { const { error } = await sb.from('hq_leads').delete().eq('name', cur.name); if (error) throw error; }
+      const n = String(v.name || '').trim();
+      if (n) { const { error } = await sb.from('hq_leads').upsert({ name: n, team: t }); if (error) throw error; }
+      toast('저장했습니다.'); render(); }); });
 }
 
 async function viewUsers(main) {
@@ -3953,7 +3965,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=c991785'), import('./docfill.js?v=c991785'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=3fa1a50'), import('./docfill.js?v=3fa1a50'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4104,7 +4116,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c991785')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3fa1a50')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4783,7 +4795,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c991785');
+  const V = await import('./viewer.js?v=3fa1a50');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4925,7 +4937,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c991785');
+    const V = await import('./viewer.js?v=3fa1a50');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
