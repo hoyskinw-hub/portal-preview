@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c2fe32a';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0a80c0f';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -488,53 +488,58 @@ async function sitesPanel(ev) {
 }
 
 // ---------------- 공통 화면 틀 ----------------
-async function render() {
-  syncHistory();
-  let pendingCnt = 0;
-  if (isAdmin()) {
-    const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-    pendingCnt = count || 0;
-  }
-  // 대표자: 직원 가입 승인 대기 수
-  let memberPending = 0;
-  if (isOwner()) { const { data: mm } = await sb.rpc('my_members'); memberPending = (mm || []).filter((m) => m.status === 'pending').length; }
-  if (!touchedSeen && !isAdmin()) { touchedSeen = true; sb.rpc('touch_seen').then(() => {}); }
-  // 새 공지 수 (마지막으로 공지 탭을 본 이후)
-  const seenKey = `portal_notice_seen_${me.id}`;
-  const { count: newNotice } = await sb.from('notices').select('id', { count: 'exact', head: true })
-    .gt('created_at', safeLS.get(seenKey) || '1970-01-01');
-  // 새 자료 수 (마지막으로 자료실을 본 이후)
-  const libSeenKey = `portal_lib_seen_${me.id}`;
-  const { count: newLib } = await sb.from('lib_pages').select('id', { count: 'exact', head: true })
-    .gt('created_at', safeLS.get(libSeenKey) || new Date(Date.now() - 14 * 864e5).toISOString());
-  let newDocs = 0;
-  if (isOwner()) { const { count, error: de } = await sb.from('agency_docs').select('id', { count: 'exact', head: true }).is('first_viewed_at', null); newDocs = de ? 0 : count || 0; }
-  let obPending = 0;
-  if (isAdmin()) { const { count } = await sb.from('onboard_apps').select('id', { count: 'exact', head: true }).eq('status', 'submitted'); obPending = count || 0; }
-  // 전자계약: 본사 = 본사 날인 대기 수 / 대표자 = 날인할 계약 수
-  // (전자계약 테이블이 아직 없으면 대리점 메뉴에서는 숨김)
-  let ctCnt = 0, ctReady = false;
-  if (isAdmin() || isOwner()) {
-    const { count, error: ce } = await sb.from('contracts').select('id', { count: 'exact', head: true }).eq('status', isAdmin() ? 'agency_signed' : 'sent');
-    ctCnt = count || 0; ctReady = !ce;
-  }
-  // 대리점: 본사가 꺼 둔 메뉴
-  if (!isAdmin() && !isProspect() && me.agency_code) {
-    const { data: mo, error: moe } = await sb.from('agency_menus').select('hidden').eq('agency_code', me.agency_code).maybeSingle();
-    menuOff = new Set(!moe && mo ? mo.hidden || [] : []);
-    if (menuOff.has(st.tab)) { resetView(); st.tab = 'home'; }
-  }
+// 메뉴 숫자(알림 배지) — 9개 조회를 한꺼번에(병렬) 하고 20초 동안 재사용 → 메뉴를 누를 때마다 기다리지 않음
+let badgeCache = null;
+const bustBadges = () => { badgeCache = null; };
+async function loadBadges() {
+  const seenN = safeLS.get(`portal_notice_seen_${me.id}`) || '1970-01-01';
+  const seenL = safeLS.get(`portal_lib_seen_${me.id}`) || new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const key = `${me.id}|${seenN}|${seenL}`;
+  if (badgeCache && badgeCache.key === key && Date.now() - badgeCache.at < 20000) return badgeCache.v;
+  const z = Promise.resolve({}), agencySide = !isAdmin() && !isProspect() && me.agency_code;
+  const [pend, mm, nn, nl, docs, ob, ct, mo, qs] = await Promise.all([
+    isAdmin() ? sb.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending') : z,
+    isOwner() ? sb.rpc('my_members') : z,
+    sb.from('notices').select('id', { count: 'exact', head: true }).gt('created_at', seenN),
+    sb.from('lib_pages').select('id', { count: 'exact', head: true }).gt('created_at', seenL),
+    isOwner() ? sb.from('agency_docs').select('id', { count: 'exact', head: true }).is('first_viewed_at', null) : z,
+    isAdmin() ? sb.from('onboard_apps').select('id', { count: 'exact', head: true }).eq('status', 'submitted') : z,
+    isAdmin() || isOwner() ? sb.from('contracts').select('id', { count: 'exact', head: true }).eq('status', isAdmin() ? 'agency_signed' : 'sent') : z,
+    agencySide ? sb.from('agency_menus').select('hidden').eq('agency_code', me.agency_code).maybeSingle() : z,
+    isAdmin() ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
+      : agencySide ? sb.from('posts').select('id,comments(author_role,created_at)').eq('agency_code', me.agency_code).eq('kind', 'question').order('last_activity', { ascending: false }).limit(100) : z,
+  ]);
   // 문의 알림: 본사 = 답변이 필요한 문의 수 / 대리점 = 아직 읽지 않은 새 답변 수
   const lastCmt = (p) => (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop();
   let qCnt = 0;
-  if (isAdmin()) {
-    const { data: qs } = await sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200);
-    qCnt = (qs || []).filter((p) => { const c = lastCmt(p); return !c || c.author_role !== 'admin'; }).length;
-  } else if (!isProspect() && me.agency_code) {
-    const { data: qs } = await sb.from('posts').select('id,comments(author_role,created_at)').eq('agency_code', me.agency_code).eq('kind', 'question').order('last_activity', { ascending: false }).limit(100);
-    const answered = (qs || []).filter((p) => lastCmt(p)?.author_role === 'admin');
-    const { mine } = await readMap(answered.map((p) => p.id));
+  if (isAdmin()) qCnt = (qs.data || []).filter((p) => { const c = lastCmt(p); return !c || c.author_role !== 'admin'; }).length;
+  else if (agencySide) {
+    const answered = (qs.data || []).filter((p) => lastCmt(p)?.author_role === 'admin');
+    const { mine } = answered.length ? await readMap(answered.map((p) => p.id)) : { mine: {} };
     qCnt = answered.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(lastCmt(p).created_at)).length;
+  }
+  const v = {
+    pendingCnt: pend.count || 0,
+    memberPending: (mm.data || []).filter((m) => m.status === 'pending').length,
+    newNotice: nn.count || 0, newLib: nl.count || 0,
+    newDocs: docs.error ? 0 : docs.count || 0, obPending: ob.count || 0,
+    ctCnt: ct.count || 0, ctReady: (isAdmin() || isOwner()) && !ct.error,
+    menuHidden: agencySide && !mo.error && mo.data ? mo.data.hidden || [] : [],
+    qCnt,
+  };
+  badgeCache = { key, at: Date.now(), v };
+  return v;
+}
+
+async function render() {
+  syncHistory();
+  if (!touchedSeen && !isAdmin()) { touchedSeen = true; sb.rpc('touch_seen').then(() => {}); }
+  const { pendingCnt, memberPending, newNotice, newLib, newDocs, obPending, ctCnt, ctReady, menuHidden, qCnt } = await loadBadges();
+  const seenKey = `portal_notice_seen_${me.id}`, libSeenKey = `portal_lib_seen_${me.id}`;
+  // 대리점: 본사가 꺼 둔 메뉴
+  if (!isAdmin() && !isProspect() && me.agency_code) {
+    menuOff = new Set(menuHidden);
+    if (menuOff.has(st.tab)) { resetView(); st.tab = 'home'; }
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
   const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['useract', '사용자 활동', '👤'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
@@ -3037,7 +3042,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=c2fe32a')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=0a80c0f')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3063,7 +3068,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=c2fe32a')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=0a80c0f')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3639,20 +3644,15 @@ function markSeen(keys) {
 }
 async function viewHome(main, { pendingCnt }) {
   const admin = isAdmin();
-  // 네이버 커넥트 설치 순위 — 민감 자료라 지금은 총관리자만 (표가 없으면 카드 없음)
-  let rkOn = false;
-  if (isAdmin()) {   // 본사(총관리자·본사 담당자)는 전체 순위, 갱신·코드 매핑은 총관리자만
-    const { data: rk, error: rke } = await sb.from('connect_ranks').select('base_date,rows,total,uploaded_by,uploaded_at').order('base_date', { ascending: false }).limit(1).maybeSingle();
-    rkOn = !rke; rankSnap = rk || null;
-    const [{ data: mp }, { data: dr }] = await Promise.all([sb.from('connect_rank_map').select('agency_code,rank_name,auto'), sb.from('agency_directory').select('code,name')]);
-    rankMap = new Map((mp || []).map((x) => [x.agency_code, x.rank_name]));
-    rankAuto = new Set((mp || []).filter((x) => x.auto).map((x) => x.agency_code));
-    agDir = new Map((dr || []).map((x) => [x.code, x.name]));
-  } else if (!isProspect() && me.agency_code) {
-    const { data: myRk, error: mre } = await sb.rpc('my_connect_rank');
-    if (!mre && myRk?.found) { rkOn = true; myRank = myRk; }
-  }
-  const [pins, recent, pages, cats, mine] = await Promise.all([
+  // 화면에 필요한 조회를 모두 한꺼번에(병렬) — 순서대로 기다리지 않음
+  const z = Promise.resolve({ data: null });
+  const agencySide = !isProspect() && me.agency_code;
+  const [rk, mp, dr, myRk, pins, recent, pages, cats, mine, mmR, faqR, featR, nvR, P] = await Promise.all([
+    // 네이버 커넥트 설치 순위 — 본사는 전체(갱신·코드 매핑은 총관리자만), 대리점은 자기 순위만
+    admin ? sb.from('connect_ranks').select('base_date,rows,total,uploaded_by,uploaded_at').order('base_date', { ascending: false }).limit(1).maybeSingle() : z,
+    admin ? sb.from('connect_rank_map').select('agency_code,rank_name,auto') : z,
+    admin ? sb.from('agency_directory').select('code,name') : z,
+    !admin && agencySide ? sb.rpc('my_connect_rank') : z,
     sb.from('notices').select('id,title,body,created_at,pinned,pin_until').eq('pinned', true).order('created_at', { ascending: false }).limit(10),
     sb.from('notices').select('id,title,pinned,pin_until,created_at').order('created_at', { ascending: false }).limit(6),
     sb.from('lib_pages').select('id,title,icon,category_id,created_at,updated_at,summary,body,featured').order('updated_at', { ascending: false }).limit(12),
@@ -3660,17 +3660,25 @@ async function viewHome(main, { pendingCnt }) {
     admin
       ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
       : sb.from('posts').select('id,title,kind,last_activity').eq('agency_code', me.agency_code).order('last_activity', { ascending: false }).limit(4),
+    isOwner() ? sb.rpc('my_members') : z,
+    sb.from('faqs').select('id,question,category').order('featured', { ascending: false }).order('views', { ascending: false }).limit(5),
+    sb.from('lib_pages').select('id,title,icon,category_id,updated_at,created_at,summary,body').eq('featured', true).order('sort').order('updated_at', { ascending: false }).limit(6),
+    menuOn('library') ? sb.from('naver_features').select('id,kind,title,body,version,released,created_at,auto').in('kind', ['update', 'notice']).order('released', { ascending: false, nullsFirst: false }).limit(6) : z,
+    loadPolicy(),
   ]);
+  let rkOn = false;
+  if (admin) {
+    rkOn = !rk.error; rankSnap = rk.data || null;
+    rankMap = new Map((mp.data || []).map((x) => [x.agency_code, x.rank_name]));
+    rankAuto = new Set((mp.data || []).filter((x) => x.auto).map((x) => x.agency_code));
+    agDir = new Map((dr.data || []).map((x) => [x.code, x.name]));
+  } else if (!myRk.error && myRk.data?.found) { rkOn = true; myRank = myRk.data; }
   for (const r of [pins, recent, pages, cats, mine]) if (r.error) throw r.error;
   pins.data = pins.data.filter(pinActive).slice(0, 3);
-  let ownerPending = 0;
-  if (isOwner()) { const { data: mm } = await sb.rpc('my_members'); ownerPending = (mm || []).filter((m) => m.status === 'pending').length; }
-  const { data: topFaq } = await sb.from('faqs').select('id,question,category').order('featured', { ascending: false }).order('views', { ascending: false }).limit(5);
-  const { data: feat } = await sb.from('lib_pages').select('id,title,icon,category_id,updated_at,created_at,summary,body').eq('featured', true).order('sort').order('updated_at', { ascending: false }).limit(6);
-  const { data: nvNews } = menuOn('library') ? await sb.from('naver_features').select('id,kind,title,body,version,released,created_at,auto').in('kind', ['update', 'notice']).order('released', { ascending: false, nullsFirst: false }).limit(6) : { data: [] };
+  const ownerPending = (mmR.data || []).filter((m) => m.status === 'pending').length;
+  const topFaq = faqR.data, feat = featR.data, nvNews = nvR.data || [];
   const catName = (id) => { const c = cats.data.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : ''; };
   const tops = cats.data.filter((c) => !c.parent_id);
-  const P = await loadPolicy();
   const now = new Date(); const wd = '일월화수목금토'[now.getDay()];
   const who = admin ? `${esc(me.contact_name || '본사')}님` : `${esc(agencyName(me.agency_code))} ${esc(me.contact_name || '')}님`;
 
@@ -4114,7 +4122,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=c2fe32a'), import('./docfill.js?v=c2fe32a'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=0a80c0f'), import('./docfill.js?v=0a80c0f'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4265,7 +4273,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c2fe32a')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0a80c0f')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4944,7 +4952,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c2fe32a');
+  const V = await import('./viewer.js?v=0a80c0f');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5086,7 +5094,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c2fe32a');
+    const V = await import('./viewer.js?v=0a80c0f');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
