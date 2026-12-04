@@ -1633,3 +1633,23 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .inv-box { max-width: 520px; } .inv-box h3 { margin: 0 0 8px; }
 .inv-txt { width: 100%; font-size: 13px; line-height: 1.55; resize: vertical; background: #f7f9fc; }
 .inv-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* 담당자 매핑 */
+.hm-top { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+.hm-top h3 { margin: 0 0 10px; font-size: 15px; }
+.hm-team { padding: 8px 0; border-top: 1px solid var(--line); } .hm-team:first-of-type { border-top: 0; }
+.hm-team > b { font-size: 13.5px; margin-right: 8px; }
+.hm-lead { font-size: 12px; font-weight: 600; color: #a15c00; background: #fff4e5; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
+.hm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hm-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 13px; cursor: pointer; }
+.hm-chip small { color: var(--muted); font-weight: 600; } .hm-chip i { color: #16a34a; font-style: normal; font-size: 9px; margin-left: 3px; vertical-align: 2px; }
+.hm-chip.on { background: var(--brand); color: #fff; border-color: var(--brand); } .hm-chip.on small { color: rgba(255,255,255,.8); }
+.hm-lrow { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
+.hm-leads .btn { margin-top: 10px; }
+.hm-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.hm-tool select { width: auto; padding: 7px 28px 7px 10px; font-size: 13.5px; }
+.hm-bulk { display: inline-flex; align-items: center; gap: 6px; background: #eef3ff; padding: 5px 10px; border-radius: 10px; font-size: 13px; }
+.hm-in { width: 110px; padding: 5px 8px; font-size: 13.5px; }
+.hm-list select { width: auto; padding: 5px 26px 5px 8px; font-size: 13px; }
+.hm-list .mono { font-family: ui-monospace, monospace; }
+@media (max-width: 860px) { .hm-top { grid-template-columns: 1fr; } }

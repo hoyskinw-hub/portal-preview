@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=16aa674';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c991785';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -537,10 +537,10 @@ async function render() {
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
   const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['useract', '사용자 활동', '👤'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
-    ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢']].filter(([k]) => isSuper() || !['agencies', 'useract'].includes(k));
+    ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢'], ['hqmap', '담당자 매핑', '🧭']].filter(([k]) => isSuper() || !['agencies', 'useract', 'hqmap'].includes(k));
   const inHq = isAdmin() && HQ_TABS.some(([k]) => k === st.tab);
   // 본사 관리 메뉴 묶음 (많아진 메뉴를 성격별로)
-  const HQ_GROUPS = [['소통', '💬', ['inbox', 'board', 'files']], ['대리점', '🏢', ['activity', 'useract', 'users', 'agencies', 'menus']],
+  const HQ_GROUPS = [['소통', '💬', ['inbox', 'board', 'files']], ['대리점', '🏢', ['activity', 'useract', 'users', 'agencies', 'hqmap', 'menus']],
     ['계약·정산', '✍️', ['onboarding', 'contracts', 'settle']], ['데이터', '🧰', ['issues']]]
     .map(([g, ic, ks]) => [g, ic, ks.map((k) => HQ_TABS.find((t) => t[0] === k)).filter(Boolean)]).filter(([, , items]) => items.length);
   const curGroup = HQ_GROUPS.find(([, , items]) => items.some(([k]) => k === st.tab));
@@ -643,6 +643,7 @@ async function render() {
     if (st.tab === 'agencies') return isSuper() ? await viewAgencies(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'menus') return isAdmin() ? await viewMenus(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'useract') return isSuper() ? await viewUserActivity(main) : viewHome(main, { pendingCnt });
+    if (st.tab === 'hqmap') return isSuper() ? await viewHqMap(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'issues') return isAdmin() ? await viewIssues(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'activity') return isAdmin() ? await viewActivity(main) : viewHome(main, { pendingCnt });
     if (st.tab === 'settle') return isAdmin() ? await viewSettleAdmin(main) : isOwner() ? await viewSettle(main) : viewHome(main, { pendingCnt });
@@ -1216,6 +1217,81 @@ async function viewFiles(main) {
 }
 
 // ---------------- 관리자: 가입 승인 ----------------
+// ---------------- 담당자 매핑 (총관리자) — 대리점코드 → 담당자·팀 (v33 hq_agency_map) ----------------
+// 본사 담당자는 이 표에서 자기 이름인 대리점을, 팀장(hq_leads)은 자기 팀 대리점을 봄. 여기서 고친 줄은 '고정'되어 네이버 정산을 올려도 바뀌지 않음
+async function viewHqMap(main) {
+  const [m, l, d, p] = await Promise.all([
+    sb.from('hq_agency_map').select('*').order('agency_code'),
+    sb.from('hq_leads').select('*').order('team'),
+    sb.from('agency_directory').select('code,name'),
+    sb.from('profiles').select('contact_name,role,status').in('role', ['manager', 'admin']),
+  ]);
+  if (m.error) { main.innerHTML = '<div class="card empty">담당자 매핑을 쓰려면 데이터베이스 변경(v33)을 먼저 적용해야 합니다.</div>'; return; }
+  const rows = m.data || [], leads = l.data || [], dir = new Map((d.data || []).map((x) => [String(x.code), x.name]));
+  agencies.forEach((a) => { if (!dir.has(String(a.code))) dir.set(String(a.code), a.name); });
+  const joined = new Set((p.data || []).filter((x) => x.status === 'approved').map((x) => x.contact_name));
+  const teams = [...new Set([...rows.map((r) => r.team), ...leads.map((x) => x.team), '채널영업1팀', '채널영업2팀'].filter(Boolean))].sort();
+  const names = [...new Set(rows.map((r) => r.mgr_name).filter(Boolean))].sort();
+  const byTeam = teams.map((t) => [t, names.map((n) => [n, rows.filter((r) => r.team === t && r.mgr_name === n).length]).filter(([, c]) => c)]).filter(([, a]) => a.length);
+  const unmapped = [...dir.keys()].filter((c) => !rows.some((r) => r.agency_code === c)).sort((a, b) => Number(a) - Number(b));
+  const f = st.hmF || '';
+  main.innerHTML = `<div class="iss-head"><div><h2>🧭 담당자 매핑</h2><p>대리점코드별 담당 매니저·팀입니다. 본사 담당자는 <b>자기 이름</b>으로 된 대리점을, 팀장은 <b>자기 팀</b> 대리점 전체를 봅니다. 이름은 초대할 때 적은 이름과 같아야 합니다.<br>여기서 고친 줄은 <b>🔒 고정</b>되어, 네이버 정산을 새로 올려도 바뀌지 않습니다.</p></div></div>
+    <div class="hm-top">
+      <section class="card hm-sum"><h3>팀별 담당 현황 <small class="muted">${rows.length}곳 · 이름을 누르면 걸러 봅니다</small></h3>
+        ${byTeam.map(([t, a]) => `<div class="hm-team"><b>${esc(t)}</b>${leads.filter((x) => x.team === t).map((x) => `<span class="hm-lead" title="팀장 — 팀 전체를 봄">👑 ${esc(x.name)}</span>`).join('')}
+          <div class="hm-chips">${a.map(([n, c]) => `<button type="button" class="hm-chip ${f === n ? 'on' : ''}" data-hmf="${esc(n)}">${esc(n)} <small>${c}</small>${joined.has(n) ? '<i title="사이트 가입함">●</i>' : ''}</button>`).join('')}</div></div>`).join('')}
+        <p class="muted small">● = 사이트에 가입한 본사 계정 · 매핑 없는 전사 대리점 ${unmapped.length}곳</p></section>
+      <section class="card hm-leads"><h3>팀장 <small class="muted">팀 전체 열람</small></h3>
+        ${leads.map((x) => `<div class="hm-lrow"><span>👑 <b>${esc(x.name)}</b> · ${esc(x.team)}</span><button type="button" class="link danger" data-hmldel="${esc(x.name)}">빼기</button></div>`).join('') || '<p class="muted small">없음</p>'}
+        <button type="button" class="btn small" id="hmLeadAdd">＋ 팀장 추가</button></section>
+    </div>
+    <div class="hm-tool"><input type="search" id="hmQ" class="ns-search" placeholder="코드·대리점명·담당자" value="${esc(st.hmQ || '')}">
+      <select id="hmTeam"><option value="">모든 팀</option>${teams.map((t) => `<option ${st.hmT === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      ${f ? `<button type="button" class="chip on" id="hmClr">${esc(f)} ✕</button>` : ''}
+      <span class="hm-bulk" hidden><b id="hmN">0</b>곳 선택 → 담당자 <input list="hmNames" id="hmBN" class="hm-in" placeholder="이름"> 팀 <select id="hmBT">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select> <button type="button" class="btn small primary" id="hmBGo">일괄 변경</button></span>
+      <button type="button" class="btn small" id="hmAdd" style="margin-left:auto">＋ 대리점 추가</button></div>
+    <datalist id="hmNames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    <section class="card ns-list hm-list"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" id="hmAll"></th><th>코드</th><th>대리점</th><th>담당자</th><th>팀</th><th>근거</th><th></th></tr></thead><tbody>
+      ${rows.filter((r) => (!f || r.mgr_name === f) && (!st.hmT || r.team === st.hmT)).map((r) => `<tr data-hm="${esc(r.agency_code)}">
+        <td><input type="checkbox" class="hm-ck"></td><td class="mono">${esc(r.agency_code)}</td><td>${esc(dir.get(r.agency_code) || '')}</td>
+        <td><input class="hm-in" list="hmNames" data-k="mgr_name" value="${esc(r.mgr_name)}"></td>
+        <td><select data-k="team">${teams.map((t) => `<option ${t === r.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+        <td class="muted small">${esc(r.src_month || '')}${r.locked ? ' · 🔒' : ''}</td>
+        <td><button type="button" class="link danger" data-hmdel>삭제</button></td></tr>`).join('')}
+    </tbody></table></section>`;
+  const filt = () => { const k = (main.querySelector('#hmQ').value || '').replace(/\s/g, '').toLowerCase(); st.hmQ = main.querySelector('#hmQ').value;
+    main.querySelectorAll('tr[data-hm]').forEach((tr) => { tr.hidden = !!k && !(tr.textContent + [...tr.querySelectorAll('input.hm-in')].map((i) => i.value).join('')).replace(/\s/g, '').toLowerCase().includes(k); }); };
+  main.querySelector('#hmQ').oninput = filt; filt();
+  main.querySelector('#hmTeam').onchange = (e) => { st.hmT = e.target.value || null; render(); };
+  main.querySelectorAll('[data-hmf]').forEach((b) => b.onclick = () => { st.hmF = st.hmF === b.dataset.hmf ? null : b.dataset.hmf; render(); });
+  const clr = main.querySelector('#hmClr'); if (clr) clr.onclick = () => { st.hmF = null; render(); };
+  const save = async (codes, patch) => { const { error } = await sb.from('hq_agency_map').update({ ...patch, locked: true, src_month: '본사 지정', updated_at: new Date().toISOString() }).in('agency_code', codes); if (error) throw error; };
+  main.querySelectorAll('tr[data-hm] [data-k]').forEach((inp) => inp.onchange = async () => {
+    const tr = inp.closest('tr'); try { await save([tr.dataset.hm], { [inp.dataset.k]: inp.value.trim() }); tr.querySelector('td:nth-child(6)').textContent = '본사 지정 · 🔒'; toast('저장했습니다.'); } catch (e) { fail(e); }
+  });
+  main.querySelectorAll('[data-hmdel]').forEach((b) => b.onclick = async () => { const c = b.closest('tr').dataset.hm; if (!confirm(`${c} ${dir.get(c) || ''} 매핑을 지울까요? (담당 본사 직원이 이 대리점을 못 보게 됩니다)`)) return;
+    const { error } = await sb.from('hq_agency_map').delete().eq('agency_code', c); if (error) return fail(error); toast('지웠습니다.'); render(); });
+  const bulk = main.querySelector('.hm-bulk'), cks = () => [...main.querySelectorAll('tr[data-hm]:not([hidden]) .hm-ck:checked')].map((c) => c.closest('tr').dataset.hm);
+  const upd = () => { const n = cks().length; bulk.hidden = !n; main.querySelector('#hmN').textContent = n; };
+  main.querySelectorAll('.hm-ck').forEach((c) => c.onchange = upd);
+  main.querySelector('#hmAll').onchange = (e) => { main.querySelectorAll('tr[data-hm]:not([hidden]) .hm-ck').forEach((c) => { c.checked = e.target.checked; }); upd(); };
+  main.querySelector('#hmBGo').onclick = async () => { const codes = cks(), n = main.querySelector('#hmBN').value.trim(), t = main.querySelector('#hmBT').value;
+    if (!n) return fail(new Error('담당자 이름을 넣어 주세요.')); if (!confirm(`${codes.length}곳의 담당자를 '${n}' (${t})(으)로 바꿀까요?`)) return;
+    try { await save(codes, { mgr_name: n, team: t }); toast(`${codes.length}곳 변경했습니다.`); render(); } catch (e) { fail(e); } };
+  main.querySelector('#hmAdd').onclick = () => modal('대리점 매핑 추가', `<label class="field"><span>대리점 코드</span><input name="code" list="hmUn" required autocomplete="off" placeholder="코드 또는 이름"></label>
+      <datalist id="hmUn">${unmapped.map((c) => `<option value="${esc(c)}">${esc(c)} ${esc(dir.get(c) || '')}</option>`).join('')}</datalist>
+      <label class="field"><span>담당자</span><input name="mgr" list="hmNames" required></label>
+      <label class="field"><span>팀</span><select name="team">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>`, async (v) => {
+    const code = String(v.code).trim().split(/\s/)[0];
+    const { error } = await sb.from('hq_agency_map').upsert({ agency_code: code, mgr_name: v.mgr.trim(), team: v.team, src_month: '본사 지정', locked: true, updated_at: new Date().toISOString() });
+    if (error) throw error; toast('추가했습니다.'); render(); });
+  main.querySelector('#hmLeadAdd').onclick = () => modal('팀장 추가', `<p class="hint">팀장은 그 팀 대리점 전체를 봅니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
+      <label class="field"><span>이름</span><input name="name" required></label><label class="field"><span>팀</span><select name="team">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>`, async (v) => {
+    const { error } = await sb.from('hq_leads').upsert({ name: v.name.trim(), team: v.team }); if (error) throw error; toast('추가했습니다.'); render(); });
+  main.querySelectorAll('[data-hmldel]').forEach((b) => b.onclick = async () => { if (!confirm(`${b.dataset.hmldel} 팀장 지정을 뺄까요?`)) return;
+    const { error } = await sb.from('hq_leads').delete().eq('name', b.dataset.hmldel); if (error) return fail(error); render(); });
+}
+
 async function viewUsers(main) {
   const { data: users, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false });
   if (error) throw error;
@@ -3877,7 +3953,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=16aa674'), import('./docfill.js?v=16aa674'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=c991785'), import('./docfill.js?v=c991785'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4028,7 +4104,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=16aa674')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c991785')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4707,7 +4783,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=16aa674');
+  const V = await import('./viewer.js?v=c991785');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4849,7 +4925,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=16aa674');
+    const V = await import('./viewer.js?v=c991785');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
