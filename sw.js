@@ -6,7 +6,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'KICC 파트너센터', {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
-    icon: 'icon-192.png', badge: 'icon-badge.png', data: { url: d.url || self.registration.scope },
+    icon: 'icon-192-v2.png', badge: 'icon-badge.png', data: { url: d.url || self.registration.scope },
   }));
 });
 self.addEventListener('notificationclick', (e) => {
