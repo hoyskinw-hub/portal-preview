@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=5863c11';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=e42e8c3';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -2756,10 +2756,13 @@ async function viewSettleAdmin(main) {
 }
 
 // ---------- 네이버 커넥트 정산 (v30) ----------
-const NS_KINDS = [['install', '설치수수료'], ['excellent', '우수·부스팅'], ['special', '특별 인센티브'], ['maint', '유지보수료']];
+const NS_KINDS = [['ded', '설치·장비 정산'], ['install', '설치수수료'], ['excellent', '우수·부스팅'], ['special', '특별 인센티브'], ['maint', '유지보수료']];
 const nW = (n) => `${Math.round(Number(n) || 0).toLocaleString('ko-KR')}`;
 // 부가세: 지급분은 네이버 집계의 부가세 그대로, 설치수수료·장비값·조정은 10%
-const nsVat = (r) => (r.pay_vat ?? Math.round(r.pay * 0.1)) + Math.round(((r.inst_fee || 0) - (r.equip || 0) + (r.adj || 0)) * 0.1);
+// 설치수수료 − 장비값: 지급차감 파일이 반영된 달(v35)은 실제 차감 금액 + 차감 파일에 없는 장비(결합 세트 등)의 설치수수료
+const nsDed = (r) => r.ded != null;
+const nsInst = (r) => nsDed(r) ? (r.ded || 0) + (r.inst_rest || 0) : (r.inst_fee || 0) - (r.equip || 0);
+const nsVat = (r) => (r.pay_vat ?? Math.round(r.pay * 0.1)) + Math.round((nsInst(r) + (r.adj || 0)) * 0.1);
 const nsTot = (r) => (r.final || 0) + nsVat(r);
 const nSign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + nW(Math.abs(n));
 // 네이버 정산은 아직 미리보기에서만 (실서비스 배포 전 확인 중) — 실서비스에서는 기존 '정산 파일'만
@@ -2785,14 +2788,18 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       <button type="button" class="ns-arrow" data-nsgo="-1" ${idx > 0 ? '' : 'disabled'} aria-label="다음 달">›</button></div></div>
     <div class="ns-cards">
       <div class="ns-card main"><span>최종 받으신 금액 (부가세 포함)</span><b>${nW(nsTot(r))}원</b><small>공급가액 ${nW(r.final)} + 부가세 ${nW(nsVat(r))}</small></div>
-      <div class="ns-card"><span>지급 합계</span><b>${nW(r.pay + r.inst_fee)}원</b><small>인센티브·유지보수료·설치수수료</small></div>
-      <div class="ns-card"><span>장비값 상계</span><b class="minus">−${nW(r.equip - r.adj)}원</b><small>설치 ${nW(r.inst_units)}대 × 30.5만${r.adj ? ` · 할인 ${nW(r.adj)}` : ''}</small></div>
+      ${nsDed(r) ? `<div class="ns-card"><span>인센티브·유지보수료</span><b>${nW(r.pay)}원</b><small>네이버 지급 (공급가액)</small></div>
+      <div class="ns-card"><span>설치수수료·장비값 정산</span><b class="${nsInst(r) < 0 ? 'minus' : ''}">${nSign(nsInst(r))}원</b><small>Npay 단독 ${nW(r.ded_n)}대 ${nSign(r.ded)}${r.inst_rest ? ` · 결합 세트 등 ${nSign(r.inst_rest)}` : ''}</small></div>`
+      : `<div class="ns-card"><span>지급 합계</span><b>${nW(r.pay + r.inst_fee)}원</b><small>인센티브·유지보수료·설치수수료</small></div>
+      <div class="ns-card"><span>장비값 상계</span><b class="minus">−${nW(r.equip - r.adj)}원</b><small>설치 ${nW(r.inst_units)}대 × 30.5만${r.adj ? ` · 할인 ${nW(r.adj)}` : ''}</small></div>`}
     </div>
     <p class="ns-prev">이미 지급된 내역입니다.${prev ? ` 전월(${ml(prev.month)}) ${nW(prev.final)}원 대비 <b class="${r.final >= prev.final ? 'up' : 'down'}">${nSign(r.final - prev.final)}원</b> (공급가액)` : ''}</p>
     <section class="card ns-sec"><div class="ns-sh"><h3>항목별 내역</h3><span class="ns-pill">${esc(ml(r.month))}</span></div>
       <table class="tbl ns-tbl"><thead><tr><th>항목</th><th>대상</th><th class="num">금액(공급가액)</th></tr></thead><tbody>
       ${(r.items || []).filter((i) => i.amt).map((i) => `<tr><td>${esc(i.label)}</td><td class="muted">${i.round ? `${i.round}차` : i.cnt ? `${nW(i.cnt)}곳` : ''}</td><td class="num">${nW(i.amt)}</td></tr>`).join('')}
-      ${r.inst_fee || r.inst_units ? `<tr><td>설치수수료</td><td class="muted">${nW(r.inst_units)}대${r.inst_other ? ` · 회수/예외 ${r.inst_other}건` : ''}</td><td class="num">${nW(r.inst_fee)}</td></tr>
+      ${nsDed(r) ? `${r.ded_n || r.ded ? `<tr class="${r.ded < 0 ? 'minus' : ''}"><td>설치수수료·장비값 정산 (Npay 단독)</td><td class="muted">${nW(r.ded_n)}대</td><td class="num">${nSign(r.ded)}</td></tr>` : ''}
+      ${r.inst_rest ? `<tr><td>설치수수료 (결합 세트 등)</td><td class="muted"></td><td class="num">${nW(r.inst_rest)}</td></tr>` : ''}`
+      : r.inst_fee || r.inst_units ? `<tr><td>설치수수료</td><td class="muted">${nW(r.inst_units)}대${r.inst_other ? ` · 회수/예외 ${r.inst_other}건` : ''}</td><td class="num">${nW(r.inst_fee)}</td></tr>
       <tr class="minus"><td>장비값 상계</td><td class="muted">${nW(r.inst_units)}대 × 305,000</td><td class="num">−${nW(r.equip)}</td></tr>` : ''}
       ${r.adj ? `<tr><td>본사 조정</td><td class="muted">${esc(r.adj_note || '')}</td><td class="num">${nSign(r.adj)}</td></tr>` : ''}
       <tr class="tot"><td>최종 (공급가액)</td><td></td><td class="num">${nW(r.final)}</td></tr>
@@ -2803,9 +2810,20 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
   el.querySelector('#nsMonth').onchange = (e) => { st[key] = e.target.value; render(); };
   el.querySelectorAll('[data-nsgo]').forEach((b) => b.onclick = () => { const t = rows[idx + Number(b.dataset.nsgo)]; if (t) { st[key] = t.month; render(); } });
   const { data: det } = await sb.from('naver_settle_detail').select('rows').eq('month', r.month).eq('agency_code', code).maybeSingle();
-  const all = det?.rows || [], box = el.querySelector('#nsDet');
-  const kinds = NS_KINDS.filter(([k]) => all.some((d) => d.k === k));
-  const KL = Object.fromEntries(NS_KINDS);
+  let all = det?.rows || [];
+  const box = el.querySelector('#nsDet');
+  // 지급차감 반영 달: Npay 단독 장비는 네이버 설치수수료 대신 실제 지급차감 금액(장비 1대씩)으로 보여 줌
+  if (nsDed(r)) {
+    const [{ data: dd }, { data: dv }] = await Promise.all([
+      sb.from('naver_settle_ded').select('rows').eq('month', r.month).eq('agency_code', code).maybeSingle(),
+      sb.from('naver_ded_dev').select('dev').eq('agency_code', code).limit(20000)]);
+    const devs = new Set((dv || []).map((x) => x.dev));
+    const st2 = (x) => [x.p ? `${x.p}결제` : '', x.i, x.n].filter(Boolean).join(' · ');
+    all = [...(dd?.rows || []).map((x) => ({ k: 'ded', l: '설치·장비 정산', m: x.m, b: x.b, f: x.f, d: x.d, a: x.a, n: st2(x) })),
+      ...all.filter((d) => d.k !== 'install' || !devs.has(d.d))];
+  }
+  const kinds = NS_KINDS.filter(([k]) => all.some((d) => d.k === k)).map(([k, l]) => [k, k === 'install' && nsDed(r) ? '설치수수료(결합 세트 등)' : l]);
+  const KL = Object.fromEntries(kinds);
   // 전체: 사업자번호(없으면 가맹점명) 기준으로 항목을 한 줄에 합침
   const merged = (() => {
     const g = new Map();
@@ -2874,25 +2892,28 @@ async function naverAdminView(el) {
   if (!months.some((m) => m.month === st.nsMon)) st.nsMon = months[0]?.month;
   const M = months.find((m) => m.month === st.nsMon);
   let rows = [];
-  if (M) { const r = await sb.from('naver_settle').select('month,agency_code,name,team,mgr,pay,pay_vat,inst_units,inst_other,inst_fee,equip,adj,adj_note,final').eq('month', M.month).order('agency_code'); rows = r.data || []; }
+  if (M) { const r = await sb.from('naver_settle').select('month,agency_code,name,team,mgr,pay,pay_vat,inst_units,inst_other,inst_fee,equip,adj,adj_note,final,ded,ded_n,inst_rest').eq('month', M.month).order('agency_code'); rows = r.data || []; }
   const q = (st.nsQ || '').trim(), portal = new Set(agencies.map((a) => String(a.code)));
   const mine = st.nsMine && isSuper() ? new Set(agencies.filter((a) => !a.manager_id || a.manager_id === me.id).map((a) => String(a.code))) : null;
   const list = rows.filter((r) => (!q || `${r.agency_code}${r.name}${r.mgr}`.includes(q)) && (!mine || mine.has(r.agency_code))).sort((a, b) => b.final - a.final);
   const T = (k) => list.reduce((a, r) => a + (r[k] || 0), 0);
-  el.innerHTML = `${isSuper() ? `<section class="card sd-up ns-up"><h3>네이버 정산 엑셀 올리기</h3>
-      <label class="sd-drop" id="nsDrop"><input type="file" id="nsFile" accept=".xlsx,.xls" hidden><b>네이버에서 받은 정산 엑셀(전체 대리점) 1개를 올려 주세요</b><span>'집계' 시트와 가맹점 상세 시트를 읽어 대리점별로 나눕니다 · 올린 뒤 <b>공개</b>를 눌러야 대리점에 보입니다</span></label>
+  const TI = list.reduce((a, r) => a + nsInst(r), 0);
+  el.innerHTML = `${isSuper() ? `<section class="card sd-up ns-up"><h3>정산 엑셀 올리기</h3>
+      <div class="ns-ups"><label class="sd-drop" id="nsDrop"><input type="file" id="nsFile" accept=".xlsx,.xls" hidden><b>① 네이버 정산 엑셀 (매달)</b><span>네이버에서 받은 전체 대리점 파일 · '집계'·가맹점 상세 시트를 대리점별로 나눕니다</span></label>
+      <label class="sd-drop" id="nsDedDrop"><input type="file" id="nsDedFile" accept=".xlsx,.xls" hidden><b>② 설치수수료 지급차감 엑셀</b><span>'Npay connect 설치수수료 정산 … 지급차감분' 최신본 · 지급일이 지난 <b>확정분만</b> 달마다 반영 (예정분 제외)</span></label></div>
+      <p class="muted small">올린 뒤 <b>공개</b>를 눌러야 대리점(대표자)에게 보입니다.</p>
       <div id="nsPrev"></div></section>` : ''}
     ${months.length ? `<div class="ns-bar ns-mbar"><div class="ns-mleft"><select id="nsMon" class="ns-msel">${months.map((m) => `<option value="${m.month}" ${m.month === M.month ? 'selected' : ''}>${m.month.replace('-', '년 ')}월${m.published ? '' : ' (비공개)'}</option>`).join('')}</select>
         <span class="ns-badge ${M.published ? 'on' : ''}">${M.published ? `공개 중 · ${ago(M.published_at)}` : '비공개 · 대리점에 안 보임'}</span>
         ${isSuper() ? `<button type="button" class="btn small ${M.published ? '' : 'primary'}" id="nsPub">${M.published ? '공개 취소' : '대리점에 공개'}</button>` : ''}</div>
       <div class="ns-mright">${isSuper() ? `<label class="ns-chk"><input type="checkbox" id="nsMine" ${st.nsMine ? 'checked' : ''}> 내 담당만</label>` : ''}<input type="search" id="nsQ" class="ns-search" placeholder="대리점·코드·담당자" value="${esc(q)}"></div></div>
       <div class="ns-stats"><div><span>대리점</span><b>${list.length}곳</b><small>${esc(M.period)}</small></div>
-        <div><span>지급 + 설치수수료</span><b>${nW(T('pay') + T('inst_fee'))}</b><small>공급가액</small></div>
-        <div><span>장비값 상계</span><b class="minus">−${nW(T('equip') - T('adj'))}</b><small>조정 ${nSign(T('adj'))} 포함</small></div>
+        <div><span>인센티브·유지보수료</span><b>${nW(T('pay'))}</b><small>네이버 지급 · 공급가액</small></div>
+        <div><span>설치수수료·장비값</span><b class="${TI < 0 ? 'minus' : ''}">${nSign(TI + T('adj'))}</b><small>${M.ded_date ? `지급차감 ${esc(M.ded_date.slice(2).replace(/-/g, '.'))} 정산분 반영` : '대수 × 30.5만 추정 (차감 파일 미반영)'}${T('adj') ? ` · 조정 ${nSign(T('adj'))}` : ''}</small></div>
         <div class="main"><span>최종 (부가세 포함)</span><b>${nW(list.reduce((a, r) => a + nsTot(r), 0))}</b><small>공급가액 ${nW(T('final'))}</small></div></div>
-      <section class="card ns-list"><table class="tbl"><thead><tr><th>대리점</th><th>담당</th><th class="num">지급</th><th class="num">설치</th><th class="num">설치수수료</th><th class="num">장비값</th><th class="num">조정</th><th class="num">최종</th><th class="num">부가세 포함</th></tr></thead><tbody>
-      ${list.map((r) => `<tr data-nsag="${esc(r.agency_code)}"><td>${portal.has(r.agency_code) ? '<b class="ns-portal">●</b> ' : ''}${esc(r.name)} <small class="muted">${esc(r.agency_code)}</small></td><td class="muted">${esc(r.mgr)}</td><td class="num">${nW(r.pay)}</td><td class="num">${nW(r.inst_units)}${r.inst_other ? `<small class="muted">+${r.inst_other}</small>` : ''}</td><td class="num">${nW(r.inst_fee)}</td><td class="num">−${nW(r.equip)}</td>
-        <td class="num">${isSuper() ? `<button type="button" class="link" data-nsadj="${esc(r.agency_code)}" title="${esc(r.adj_note)}">${r.adj ? nSign(r.adj) : '＋'}</button>` : r.adj ? nSign(r.adj) : ''}</td><td class="num"><b class="${r.final < 0 ? 'down' : ''}">${nW(r.final)}</b></td><td class="num">${nW(nsTot(r))}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">해당 대리점이 없습니다</td></tr>'}
+      <section class="card ns-list"><table class="tbl"><thead><tr><th>대리점</th><th>담당</th><th class="num">인센티브·유지보수</th><th class="num">대수</th><th class="num">설치수수료·장비값</th><th class="num">조정</th><th class="num">최종</th><th class="num">부가세 포함</th></tr></thead><tbody>
+      ${list.map((r) => `<tr data-nsag="${esc(r.agency_code)}"><td>${portal.has(r.agency_code) ? '<b class="ns-portal">●</b> ' : ''}${esc(r.name)} <small class="muted">${esc(r.agency_code)}</small></td><td class="muted">${esc(r.mgr)}</td><td class="num">${nW(r.pay)}</td><td class="num">${nW(nsDed(r) ? r.ded_n : r.inst_units)}</td><td class="num">${nSign(nsInst(r))}</td>
+        <td class="num">${isSuper() ? `<button type="button" class="link" data-nsadj="${esc(r.agency_code)}" title="${esc(r.adj_note)}">${r.adj ? nSign(r.adj) : '＋'}</button>` : r.adj ? nSign(r.adj) : ''}</td><td class="num"><b class="${r.final < 0 ? 'down' : ''}">${nW(r.final)}</b></td><td class="num">${nW(nsTot(r))}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">해당 대리점이 없습니다</td></tr>'}
       </tbody></table></section>
       <p class="ns-foot"><b class="ns-portal">●</b> 포털 가입 대리점 · 줄을 누르면 대리점 화면 그대로 보입니다${isSuper() ? ' · <button type="button" class="link danger" id="nsDel">이 달 삭제</button>' : ''}</p>` : '<div class="card empty">아직 올린 네이버 정산이 없습니다.</div>'}`;
   const sel = el.querySelector('#nsMon'); if (sel) sel.onchange = () => { st.nsMon = sel.value; render(); };
@@ -2923,10 +2944,38 @@ async function naverAdminView(el) {
   };
   const inp = el.querySelector('#nsFile'), drop = el.querySelector('#nsDrop');
   if (!inp) return;
+  // ② 지급차감 엑셀: 확정분만 실적월(지급일 두 달 전)에 붙임
+  const dInp = el.querySelector('#nsDedFile'), dDrop = el.querySelector('#nsDedDrop');
+  const takeDed = async (file) => {
+    const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
+    try {
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=e42e8c3')]);
+      const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
+      const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
+      pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
+        <table class="tbl ns-pvt"><thead><tr><th>지급일</th><th>실적월</th><th class="num">대리점</th><th class="num">대수</th><th class="num">금액(공급가액)</th><th>반영</th></tr></thead><tbody>
+        ${P.months.map((M) => `<tr><td>${dF(M.pay_date)}</td><td>${M.month}</td><td class="num">${nW(M.agencies.length)}</td><td class="num">${nW(M.rows)}</td><td class="num">${nSign(M.amt)}</td><td>${has.has(M.month) ? '<b class="up">반영</b>' : '<span class="muted">네이버 정산 없음 → 건너뜀</span>'}</td></tr>`).join('')}
+        ${P.skipped.map((x) => `<tr class="muted"><td>${dF(x.pay_date)}</td><td>-</td><td></td><td class="num">${nW(x.rows)}</td><td class="num">${nSign(x.amt)}</td><td>${esc(x.why)} → 제외</td></tr>`).join('')}
+        </tbody></table>
+        <p class="muted small">반영하는 달은 '설치수수료 − 대수×30.5만' 대신 이 파일의 실제 금액을 씁니다. 차감 파일에 없는 장비(결합 세트 등)의 설치수수료는 네이버 금액 그대로 더합니다. 공개 상태는 바뀌지 않습니다.</p>
+        <button type="button" class="btn primary" id="nsDedSave">반영하기</button></div>`;
+      pv.querySelector('#nsDedSave').onclick = async (e) => {
+        const btn = e.target; btn.disabled = true;
+        try {
+          const log = await saveNaverDed(sb, P, { file: file.name, onStep: (t) => { btn.textContent = t; } });
+          toast(`지급차감 반영 완료 — ${log.filter((x) => x.applied).map((x) => x.month).join(', ')}`); render();
+        } catch (er) { fail(er); btn.disabled = false; btn.textContent = '다시 반영'; }
+      };
+    } catch (er) { pv.innerHTML = `<p class="hl">엑셀을 읽지 못했습니다: ${esc(er.message || er)}</p>`; }
+  };
+  dInp.onchange = () => { if (dInp.files[0]) takeDed(dInp.files[0]); dInp.value = ''; };
+  dDrop.ondragover = (e) => { e.preventDefault(); dDrop.classList.add('over'); };
+  dDrop.ondragleave = () => dDrop.classList.remove('over');
+  dDrop.ondrop = (e) => { e.preventDefault(); dDrop.classList.remove('over'); if (e.dataTransfer.files[0]) takeDed(e.dataTransfer.files[0]); };
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=e42e8c3')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -2948,6 +2997,7 @@ async function naverAdminView(el) {
           const flush = async () => { if (!batch.length) return; const r = await sb.from('naver_settle_detail').insert(batch); if (r.error) throw r.error; done += batch.length; btn.textContent = `상세 저장 ${done}/${by.size}`; batch = []; size = 0; };
           for (const [code, rs] of by) { batch.push({ month: P.month, agency_code: code, rows: rs }); size += rs.length; if (size > 6000) await flush(); }
           await flush();
+          await sb.rpc('naver_ded_finish', { m: P.month });   // 이미 올린 지급차감이 있으면 이 달에 다시 반영
           toast(`${P.month} 저장 완료 — 확인 후 '대리점에 공개'를 눌러 주세요.`); st.nsMon = P.month; render();
         } catch (er) { fail(er); btn.disabled = false; btn.textContent = '다시 저장'; }
       };
@@ -3976,7 +4026,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=5863c11'), import('./docfill.js?v=5863c11'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=e42e8c3'), import('./docfill.js?v=e42e8c3'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4127,7 +4177,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5863c11')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=e42e8c3')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4806,7 +4856,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=5863c11');
+  const V = await import('./viewer.js?v=e42e8c3');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -4948,7 +4998,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=5863c11');
+    const V = await import('./viewer.js?v=e42e8c3');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
