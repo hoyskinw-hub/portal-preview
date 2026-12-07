@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=0a80c0f';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=2e5616b';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -77,7 +77,7 @@ const form = (el) => Object.fromEntries(new FormData(el).entries());
 const KOR_ERR = {
   'Invalid login credentials': '이메일 또는 비밀번호가 올바르지 않습니다.',
   'Email not confirmed': '메일 인증이 아직 안 됐습니다. 받은 메일함에서 인증 링크를 눌러주세요.',
-  'User already registered': '이미 가입된 이메일입니다.',
+  'User already registered': '이미 가입된 이메일입니다. 승인되지 않은 신청이었다면 그 메일·비밀번호로 로그인해서 [다시 신청]할 수 있습니다. 비밀번호가 기억나지 않으면 [비밀번호를 잊으셨나요?]를 눌러 주세요.',
 };
 const kor = (m) => KOR_ERR[m] || m;
 
@@ -145,7 +145,7 @@ async function boot() {
   if (me.status === 'pending') return renderWait(me.requested_role === 'prospect'
     ? '신규 대리점 가입 신청이 접수됐습니다. 본사 승인 후 대리점 개설 서류를 작성할 수 있습니다.'
     : '가입 신청이 접수됐습니다. 담당자 승인 후 이용하실 수 있습니다.');
-  if (me.status === 'rejected') return renderWait('가입이 승인되지 않았습니다. 담당자에게 문의해주세요.');
+  if (me.status === 'rejected') return renderReapply();
   if (INVITE_LANDING && new URLSearchParams(location.search).get('invite') === '1') return renderWelcome();   // 초대 링크로 처음 들어옴
   if (!isAdmin() && !(await ensurePrivacy(session.user))) return;
   const { data: ag } = await sb.from('agencies').select('*').order('code', { ascending: true });
@@ -400,6 +400,53 @@ function renderReset() {
     const { error } = await sb.auth.updateUser({ password: form(e.target).password });
     if (error) return fail(error);
     toast('비밀번호가 변경됐습니다.'); boot();
+  };
+}
+
+// 거절(중지)된 계정: 같은 메일로는 새로 가입이 안 되므로, 로그인 상태에서 신청서를 다시 냄 (v37)
+function renderReapply() {
+  const p = me || {}, r0 = ['owner', 'prospect'].includes(p.requested_role) ? p.requested_role : 'staff';
+  const rb = (v, l) => `<label><input type="radio" name="requested_role" value="${v}" ${r0 === v ? 'checked' : ''}> ${l}</label>`;
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><h1>${esc(cfg.SITE_TITLE)}</h1><p class="sub">${esc(p.email || '')}</p>
+    <div class="notice-box">가입 신청이 승인되지 않았습니다.<br>구분을 잘못 고르셨다면 아래에서 고쳐 <b>다시 신청</b>해 주세요. 비밀번호는 그대로 씁니다.</div>
+    <form id="f">
+      <div class="field"><span>구분</span><div class="seg">${rb('owner', '대표자')}${rb('staff', '직원')}${rb('prospect', '신규 대리점')}</div>
+        <small class="muted seg-hint"></small></div>
+      <div class="row2">
+        <label class="field"><span>대리점명</span><input type="text" name="requested_name" required value="${esc(p.requested_name || '')}"></label>
+        <label class="field"><span>대리점 코드 <small class="code-req"></small></span><input type="text" name="requested_code" inputmode="numeric" value="${esc(p.requested_code || '')}"></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span class="nm-lbl">이름</span><input type="text" name="contact_name" required autocomplete="off" value="${esc(p.contact_name || '')}"></label>
+        <label class="field"><span>연락처</span><input type="tel" name="phone" value="${esc(p.phone || '')}"></label>
+      </div>
+      <label class="field sales-rep" hidden><span>KICC 영업담당자 이름 <small>(개설 서류를 받을 본사 담당자)</small></span><input type="text" name="sales_rep" maxlength="20" autocomplete="off" value="${esc(p.sales_rep || '')}"></label>
+      <button class="btn primary block">다시 신청</button>
+    </form>
+    <div class="switch"><a href="#" id="lo">로그아웃</a></div></div></div>`;
+  app.querySelector('#lo').onclick = (e) => { e.preventDefault(); logout(); };
+  const f = app.querySelector('#f');
+  const sync = () => {
+    const r = f.querySelector('[name=requested_role]:checked').value;
+    f.querySelector('.seg-hint').textContent = r === 'owner' ? '대표자는 본사 담당자가 확인 후 승인합니다.' : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 신청하면 바로 개설 서류를 작성할 수 있습니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
+    f.querySelector('.code-req').textContent = r === 'staff' ? '' : r === 'prospect' ? '(없으면 비움)' : '(아시면 적어 주세요)';
+    f.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
+    const sr = f.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
+    f.requested_code.required = r === 'staff';
+    f.querySelectorAll('.field').forEach((fl) => {
+      const inp = fl.querySelector('input:not([type=radio])'), sp = fl.querySelector(':scope > span'); if (!inp || !sp) return;
+      sp.querySelector('.rq')?.remove(); sp.insertAdjacentHTML('afterbegin', inp.required ? '<em class="rq req">필수</em>' : '<em class="rq opt">선택</em>');
+    });
+  };
+  f.querySelectorAll('[name=requested_role]').forEach((x) => { x.onchange = sync; }); sync();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const v = form(f), btn = f.querySelector('button'); btn.disabled = true;
+    try {
+      const { data, error } = await sb.rpc('reapply_signup', { p_role: v.requested_role, p_name: v.requested_name, p_code: v.requested_code, p_contact: v.contact_name, p_phone: v.phone, p_sales_rep: v.sales_rep || null });
+      if (error) throw error;
+      toast(data === 'approved' ? '다시 신청했습니다. 바로 개설 서류를 작성할 수 있습니다.' : '다시 신청했습니다. 승인되면 사용할 수 있습니다.');
+      boot();
+    } catch (er) { fail(er); btn.disabled = false; }
   };
 }
 
@@ -3042,7 +3089,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=0a80c0f')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=2e5616b')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3068,7 +3115,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=0a80c0f')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=2e5616b')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4122,7 +4169,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=0a80c0f'), import('./docfill.js?v=0a80c0f'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=2e5616b'), import('./docfill.js?v=2e5616b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4273,7 +4320,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=0a80c0f')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=2e5616b')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4952,7 +4999,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=0a80c0f');
+  const V = await import('./viewer.js?v=2e5616b');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5094,7 +5141,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=0a80c0f');
+    const V = await import('./viewer.js?v=2e5616b');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
