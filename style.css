@@ -1667,3 +1667,11 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 @media (max-width:720px){.ns-ups{grid-template-columns:1fr}}
 .ns-pvt{margin:10px 0;font-size:13px}
 .ns-pvt td,.ns-pvt th{padding:6px 8px}
+/* 개설 신청 목록: 서류 진행률 */
+.ob-row { align-items: center; }
+.ob-pg { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.ob-pg-bar { width: 120px; height: 6px; border-radius: 99px; background: #e8ecf2; overflow: hidden; }
+.ob-pg-bar i { display: block; height: 100%; background: var(--brand); border-radius: 99px; }
+.ob-pg b { font-size: 12.5px; }
+.ob-row .right { text-align: right; }
+.ob-row .right small { display: block; margin-top: 2px; }
