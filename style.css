@@ -1675,3 +1675,7 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .ob-pg b { font-size: 12.5px; }
 .ob-row .right { text-align: right; }
 .ob-row .right small { display: block; margin-top: 2px; }
+/* 네이버 정산: 지급차감 확정 전 안내 */
+.ns-note { margin: 4px 0 12px; padding: 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f5dfa3; color: #8a5a00; font-size: 13.5px; line-height: 1.5; }
+.ns-card.wait b { color: #b45309; font-size: 18px; }
+.ns-tbl tr.ns-wait td { color: #b45309; }
