@@ -1679,3 +1679,34 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .ns-note { margin: 4px 0 12px; padding: 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f5dfa3; color: #8a5a00; font-size: 13.5px; line-height: 1.5; }
 .ns-card.wait b { color: #b45309; font-size: 18px; }
 .ns-tbl tr.ns-wait td { color: #b45309; }
+
+/* =====================================================================
+   담백하게 정리 (12/9): 이모지 → 선 아이콘·확장자 배지, 그라데이션·튀는 그림자·떠오르는 효과·깜빡임 제거
+   ===================================================================== */
+:root { --shadow: 0 0 0 1px #e6eaf0; }
+.ic { display: block; }
+.hq-ic, .hq-ic:empty, .h-mc-ic:empty, .lsr-i:empty, .brief-lc-ic:empty { display: none; }
+.row-icon > label.field:first-child { display: none; }   /* 아이콘(이모지) 입력칸 숨김 */
+.fext { display: inline-block; min-width: 30px; padding: 1px 5px; border-radius: 4px; background: #eef1f5; color: #4b5565; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-align: center; vertical-align: 1px; }
+.thumb-wait .fext { font-size: 12px; padding: 3px 8px; }
+.bell { display: inline-grid; place-items: center; filter: none; color: #6b7280; }
+.bell .ic { width: 18px; height: 18px; }
+.bell.on { color: var(--brand); }
+.bnav .bi { display: inline-grid; place-items: center; height: 24px; color: inherit; }
+.bnav .bi .ic { width: 22px; height: 22px; }
+.bn-sheet button > span:first-child .ic { width: 18px; height: 18px; display: inline-block; vertical-align: -4px; margin-right: 8px; }
+.iss-search .ico .ic { width: 18px; height: 18px; color: #8a94a6; }
+.star { color: #d4a017; }
+/* 깜빡이는 숫자 배지 → 고정 */
+.tab .cnt, .hq-item .cnt, .bnav .bi i { animation: none !important; }
+/* 마우스를 올려도 카드가 떠오르지 않게, 그림자 대신 테두리색만 */
+.ccard:hover, .pcard:hover, .thumb:hover, .h-stat:hover, .pol-card:hover, .ct-row:hover, .iss-stat:hover, .iss-row:hover, .nv-banner:hover,
+.nv-card:hover, .h-mc:hover, .brief-lc:hover, .prow:hover, .h-pin:hover { transform: none !important; box-shadow: 0 0 0 1px #c9d3e2 !important; }
+.iss-row.open { box-shadow: 0 0 0 1px #b9c7e6; }
+/* 그라데이션 → 단색 */
+.rk-me { background: #fff8e8; }
+.nv-banner { background: #f2fbf6; }
+.brief-lib { background: #f5f8ff; }
+.pr-thumb { background: #f1f4f9; }
+.tnum { background: var(--b2); box-shadow: none; }
+.login-card, .auth-card { box-shadow: 0 0 0 1px #e3e7ee; }

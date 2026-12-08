@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { marked } from 'https://esm.sh/marked@12.0.2';
 import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=39e092f';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c50f4af';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -117,7 +117,7 @@ async function ensurePrivacy(user) {
   if (user?.user_metadata?.privacy_agreed_at) return true;
   return new Promise((resolve) => {
     const w = document.createElement('div'); w.className = 'modal-bg';
-    w.innerHTML = `<div class="modal card" role="dialog" aria-modal="true"><h3>🔒 개인정보 수집·이용 동의</h3>
+    w.innerHTML = `<div class="modal card" role="dialog" aria-modal="true"><h3>개인정보 수집·이용 동의</h3>
       <p class="hint">파트너센터를 계속 이용하려면 아래 내용에 동의해 주세요.</p>${PRIVACY_HTML}
       <label class="pe-chk"><input type="checkbox" id="pvOk"> 위 내용을 확인했고 동의합니다</label>
       <div class="modal-btns"><button type="button" class="btn ghost" id="pvNo">동의하지 않음 (로그아웃)</button><button type="button" class="btn primary" id="pvYes" disabled>동의하고 계속</button></div></div>`;
@@ -224,9 +224,9 @@ async function pushTest() {
 }
 function pushPanel() {
   const on = pushState === 'on';
-  const box = modal('🔔 휴대폰 알림', `<p class="hint">새 가입 신청, 대리점의 1:1 문의·답글, 개설 신청 제출, 전자계약 날인·수정 요청이 오면 <b>이 기기</b>로 알림이 옵니다.${isSuper() ? '' : ' 본사 담당자는 맡은 대리점 알림만 받습니다.'} 대리점에는 알림이 가지 않습니다.</p>
-    <div class="push-st ${on ? 'on' : ''}">${on ? '✅ 이 기기에서 알림을 받고 있습니다.' : pushState === 'blocked' ? '⛔ 이 기기에서 알림이 차단되어 있습니다. 브라우저 설정 › 사이트 설정 › 알림에서 허용한 뒤 다시 켜 주세요.' : pushState === 'unsupported' ? '이 브라우저는 알림을 지원하지 않습니다.' : '이 기기에서는 아직 알림을 받지 않습니다.'}</div>
-    ${isIOS() && !isStandalone() ? '<p class="hint">📱 아이폰: Safari 공유 버튼(□↑) → <b>홈 화면에 추가</b> → 홈 화면의 파트너센터 아이콘으로 열고 여기서 켜 주세요.</p>' : '<p class="hint">📱 휴대폰은 Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>(앱 설치)를 해 두면 앱처럼 열리고 알림도 잘 옵니다.</p>'}
+  const box = modal('휴대폰 알림', `<p class="hint">새 가입 신청, 대리점의 1:1 문의·답글, 개설 신청 제출, 전자계약 날인·수정 요청이 오면 <b>이 기기</b>로 알림이 옵니다.${isSuper() ? '' : ' 본사 담당자는 맡은 대리점 알림만 받습니다.'} 대리점에는 알림이 가지 않습니다.</p>
+    <div class="push-st ${on ? 'on' : ''}">${on ? '이 기기에서 알림을 받고 있습니다.' : pushState === 'blocked' ? '이 기기에서 알림이 차단되어 있습니다. 브라우저 설정 › 사이트 설정 › 알림에서 허용한 뒤 다시 켜 주세요.' : pushState === 'unsupported' ? '이 브라우저는 알림을 지원하지 않습니다.' : '이 기기에서는 아직 알림을 받지 않습니다.'}</div>
+    ${isIOS() && !isStandalone() ? '<p class="hint">아이폰: Safari 공유 버튼(□↑) → <b>홈 화면에 추가</b> → 홈 화면의 파트너센터 아이콘으로 열고 여기서 켜 주세요.</p>' : '<p class="hint">휴대폰은 Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>(앱 설치)를 해 두면 앱처럼 열리고 알림도 잘 옵니다.</p>'}
     <div class="push-btns">${on ? '<button type="button" class="btn" data-pt>시험 알림 보내기</button><button type="button" class="btn danger" data-poff>이 기기 알림 끄기</button>' : '<button type="button" class="btn primary" data-pon>이 기기에서 알림 받기</button>'}</div>`, async () => {}, '닫기');
   const run = (sel, fn) => { const b = box.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { fail(e); } b.disabled = false; }; };
   run('[data-pon]', async () => { await pushEnable(); await pushRefresh(); toast('이 기기에서 알림을 받습니다. 시험 알림을 보냅니다.'); await pushTest().catch(() => {}); box.remove(); pushPanel(); });
@@ -363,7 +363,7 @@ function inviteLinkDialog(d) {
   const site = location.href.split(/[?#]/)[0];
   const body = `${d.name}님, KICC 파트너센터 본사 계정 초대입니다.\n\n아래 링크를 눌러 비밀번호를 정하면 바로 사용할 수 있습니다. (링크는 24시간 동안만 유효)\n${d.link}\n\n이후 접속 주소: ${site}\n아이디: ${d.email}`;
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal card inv-box"><h3>✅ 초대 링크를 만들었습니다</h3>${d.mailError ? `<p class="hl small">메일 자동 발송이 안 돼서 링크로 대신 만들었습니다. (${esc(d.mailError)})</p>` : ''}
+  bg.innerHTML = `<div class="modal card inv-box"><h3>초대 링크를 만들었습니다</h3>${d.mailError ? `<p class="hl small">메일 자동 발송이 안 돼서 링크로 대신 만들었습니다. (${esc(d.mailError)})</p>` : ''}
     <p class="hint"><b>${esc(d.name)}</b> (${esc(d.email)}) — 아래 안내문을 복사해 <b>네이버웍스 메일이나 메신저</b>로 보내 주세요. 링크는 <b>24시간 동안만</b> 유효합니다. 지나면 같은 메일로 다시 초대하면 됩니다.</p>
     <textarea class="inv-txt" readonly rows="8">${esc(body)}</textarea>
     <div class="inv-act"><button type="button" class="btn primary" id="invCopy">안내문 복사</button><a class="btn" href="mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent('[KICC 파트너센터] 본사 계정 초대')}&body=${encodeURIComponent(body)}">메일 앱으로 보내기</a><button type="button" class="btn" id="invClose">닫기</button></div></div>`;
@@ -518,7 +518,7 @@ async function sitesPanel(ev) {
   const grp = (n, u) => (/네이버|npay|naver/i.test(n + u) ? '네이버' : /노션|notion|개발/i.test(n + u) ? '참고' : 'KICC 업무');
   const groups = ['KICC 업무', '네이버', '참고'].map((g) => [g, list.filter(([n, u]) => grp(n, u) === g)]).filter(([, l]) => l.length);
   const pop = document.createElement('div'); pop.className = 'sl-pop'; pop.setAttribute('role', 'menu');
-  pop.innerHTML = `<div class="sl-top">자주 쓰는 사이트</div>${groups.map(([g, l]) => `<div class="sl-g"><div class="sl-gt">${g}</div>${l.map(([n, u, d]) => `<a class="sl-row" role="menuitem" href="${esc(u)}" target="_blank" rel="noopener"><span class="sl-t"><b>${esc(n.replace(/\s*\((노션|notion)\)\s*$/i, ''))}</b><small>${esc(d)}</small></span><span class="sl-h">${esc(host(u))}<i>↗</i></span></a>`).join('')}</div>`).join('')}`;
+  pop.innerHTML = `<div class="sl-top">자주 쓰는 사이트</div>${groups.map(([g, l]) => `<div class="sl-g"><div class="sl-gt">${g}</div>${l.map(([n, u, d]) => `<a class="sl-row" role="menuitem" href="${esc(u)}" target="_blank" rel="noopener"><span class="sl-t"><b>${esc(n.replace(/\s*\((노션|notion)\)\s*$/i, ''))}</b><small>${esc(d)}</small></span><span class="sl-h">${esc(host(u))}<i></i></span></a>`).join('')}</div>`).join('')}`;
   document.body.appendChild(pop);
   const place = () => {
     const r = btn?.getBoundingClientRect(), w = Math.min(420, window.innerWidth - 16);
@@ -589,12 +589,12 @@ async function render() {
     if (menuOff.has(st.tab)) { resetView(); st.tab = 'home'; }
   }
   // 본사: 공통 메뉴 + [본사 관리] 묶음 (누르면 바로 아래에 하위 메뉴)
-  const HQ_TABS = [['inbox', '최근 문의', '💬', qCnt], ['board', '대리점별 게시판', '🗂'], ['files', '대리점 자료함', '📁'], ['issues', '기술 이슈', '🧰'], ['activity', '대리점 활동', '📊'], ['useract', '사용자 활동', '👤'], ['settle', '정산 자료', '💰'], ['onboarding', '개설 신청', '📝', obPending],
-    ['contracts', '전자계약', '✍️', ctCnt], ['users', '가입 승인', '🙋', pendingCnt], ['menus', '메뉴 권한', '🔐'], ['agencies', '대리점 관리', '🏢'], ['hqmap', '담당자 매핑', '🧭']].filter(([k]) => isSuper() || !['agencies', 'useract', 'hqmap'].includes(k));
+  const HQ_TABS = [['inbox', '최근 문의', '', qCnt], ['board', '대리점별 게시판', ''], ['files', '대리점 자료함', ''], ['issues', '기술 이슈', ''], ['activity', '대리점 활동', ''], ['useract', '사용자 활동', ''], ['settle', '정산 자료', ''], ['onboarding', '개설 신청', '', obPending],
+    ['contracts', '전자계약', '', ctCnt], ['users', '가입 승인', '', pendingCnt], ['menus', '메뉴 권한', ''], ['agencies', '대리점 관리', ''], ['hqmap', '담당자 매핑', '']].filter(([k]) => isSuper() || !['agencies', 'useract', 'hqmap'].includes(k));
   const inHq = isAdmin() && HQ_TABS.some(([k]) => k === st.tab);
   // 본사 관리 메뉴 묶음 (많아진 메뉴를 성격별로)
-  const HQ_GROUPS = [['소통', '💬', ['inbox', 'board', 'files']], ['대리점', '🏢', ['activity', 'useract', 'users', 'agencies', 'hqmap', 'menus']],
-    ['계약·정산', '✍️', ['onboarding', 'contracts', 'settle']], ['데이터', '🧰', ['issues']]]
+  const HQ_GROUPS = [['소통', '', ['inbox', 'board', 'files']], ['대리점', '', ['activity', 'useract', 'users', 'agencies', 'hqmap', 'menus']],
+    ['계약·정산', '', ['onboarding', 'contracts', 'settle']], ['데이터', '', ['issues']]]
     .map(([g, ic, ks]) => [g, ic, ks.map((k) => HQ_TABS.find((t) => t[0] === k)).filter(Boolean)]).filter(([, , items]) => items.length);
   const curGroup = HQ_GROUPS.find(([, , items]) => items.some(([k]) => k === st.tab));
   const hqItem = ([k, l, ic, c]) => `<button class="hq-item ${st.tab === k ? 'on' : ''}" data-tab="${k}"><span class="hq-ic">${ic}</span>${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`;
@@ -603,18 +603,18 @@ async function render() {
     ? [['home', '홈'], ['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ']]
     : [['home', '홈'], ['notices', '공지사항', newNotice], ['library', '자료실'], ['faq', 'FAQ'], ['board', '1:1 문의', qCnt],
        ['contracts', '전자계약', ctCnt], ['settle', '정산·지급', newDocs], ['myagency', '직원 관리', memberPending]].filter(([k]) => (isOwner() || !OWNER_ONLY.has(k)) && (k !== 'contracts' || ctReady) && menuOn(k));
-  const ICON = { home: '🏠', notices: '📢', library: '📚', faq: '❓', board: '💬', myagency: '👥', contracts: '✍️', settle: '💰' };
+  const ICON = { home: ico('home'), notices: ico('megaphone'), library: ico('book'), faq: ico('help'), board: ico('chat'), myagency: ico('users'), contracts: ico('pen'), settle: ico('won') };
   if (!isAdmin() && !tabs.some(([k]) => k === st.tab) && !(st.tab === 'search' && !isProspect())) st.tab = tabs[0][0];
   const whoName = isProspect() ? `<b>${esc(me.requested_name || '신규 대리점')}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip">신규 대리점</span>` : isAdmin() ? `${esc(me.contact_name || me.email)} <span class="role-chip owner">${isSuper() ? '총관리자' : '본사 담당자'}</span>` : `<b>${esc(agencyName(me.agency_code))}</b> · ${esc(me.contact_name || me.email)} <span class="role-chip ${me.agency_role}">${ROLE_LABEL[me.agency_role] || '직원'}</span>`;
   app.innerHTML = `
     <header class="top"><div class="top-in">
       <div class="brand">${esc(cfg.SITE_TITLE)}</div>
       ${isProspect() ? '<div class="grow"></div>' : `<form class="gsearch" id="gs"><input type="search" name="q" placeholder="전체 검색 (공지·자료실·게시판)" value="${esc(st.tab === 'search' ? st.gq : '')}"></form>`}
-      <div class="who">${isAdmin() ? '<button type="button" class="bell" id="bell" title="휴대폰 알림">🔔</button>' : '<button type="button" class="site-btn-m" data-sites title="자주 쓰는 사이트">🔗 바로가기</button>'}<button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
+      <div class="who">${isAdmin() ? `<button type="button" class="bell" id="bell" title="휴대폰 알림" aria-label="휴대폰 알림">${ico('bell')}</button>` : '<button type="button" class="site-btn-m" data-sites title="자주 쓰는 사이트">바로가기</button>'}<button type="button" class="who-me" id="myInfo" title="내 정보 (이름·연락처 수정)">${whoName}</button><button class="btn small" id="logout">로그아웃</button></div>
     </div>
     <nav class="tabs">${tabs.map(([k, l, c]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
-      ${!isAdmin() ? '<button type="button" class="tab site-btn" data-sites>🔗 사이트 바로가기</button>' : ''}
-      ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}">🛠 <span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
+      ${!isAdmin() ? '<button type="button" class="tab site-btn" data-sites>사이트 바로가기</button>' : ''}
+      ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}"><span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
     ${isAdmin() ? `<div class="hq-panel" id="hqSub" ${st.hqOpen ? '' : 'hidden'}><div class="hq-panel-in">${HQ_GROUPS.map(([g, ic, items]) => `<section class="hq-grp ${curGroup && curGroup[0] === g ? 'cur' : ''}"><h4>${ic} ${g}${items.reduce((a, t) => a + (t[3] || 0), 0) ? `<span class="cnt">${items.reduce((a, t) => a + (t[3] || 0), 0)}</span>` : ''}</h4>${items.map(hqItem).join('')}</section>`).join('')}</div></div>
     ${curGroup && !st.hqOpen ? `<nav class="hq-sub"><div class="hq-sub-in"><span class="hq-lab">본사 관리 › ${curGroup[1]} ${curGroup[0]}</span>${curGroup[2].map(hqItem).join('')}</div></nav>` : ''}` : ''}
     </header>
@@ -826,7 +826,7 @@ function diaryLines(pages) {
 }
 function diaryPick(lines) {
   // 줄바꿈으로 잘린 문장을 다시 잇기 (글머리표로 시작하는 줄에서 새 문단)
-  const MK = /^([-•·▶▷■□○●◦※✓➔*]|\(\d+\)|\d+[.)]|[①-⑳]|[A-Z]\.)\s*/;
+  const MK = /^([-•·▶▷■□○●◦※✓*]|\(\d+\)|\d+[.)]|[①-⑳]|[A-Z]\.)\s*/;
   const paras = [];
   lines.map((l) => l.replace(/^(주요|내용|공유|기타|[가-힣])\s+(?=[-•✓(①-⑳])/, '').trim()).filter(Boolean).forEach((l) => {
     const last = paras[paras.length - 1];
@@ -863,7 +863,7 @@ async function diaryIntake(file, main) {
   const d0 = m8 ? `${m8[1].length === 2 ? '20' + m8[1] : m8[1]}-${m8[2]}-${m8[3]}` : today;
   const who0 = (String(file.name).replace(/\.[^.]+$/, '').match(/[가-힣]{2,4}(?=\s*(?:매니저|과장|대리|차장|부장|팀장)?\s*$)/) || [])[0] || '';
   const opt = (p) => `<option value="skip" ${p.act === 'skip' ? 'selected' : ''}>건너뛰기</option><option value="new" ${p.act === 'new' ? 'selected' : ''}>＋ 새 이슈로 등록</option>${p.sims.map((r) => `<option value="${esc(r.x.id)}" ${p.act === r.x.id ? 'selected' : ''}>${esc(r.x.id)} ${esc(r.x.title.slice(0, 40))} (${Math.round(r.s * 100)}%)</option>`).join('')}`;
-  modal(`📄 영업일지에서 이슈 가져오기 · ${cand.length}줄`, `
+  modal(`영업일지에서 이슈 가져오기 · ${cand.length}줄`, `
     <p class="hint">기술 관련으로 보이는 줄만 골랐습니다. 줄마다 <b>기존 이슈에 이력 추가</b> / <b>새 이슈 등록</b> / <b>건너뛰기</b>를 고르세요. 비슷한 기존 이슈는 일치율 순으로 보여 줍니다.</p>
     <div class="row2"><label class="field"><span>일지 날짜</span><input type="date" name="d" value="${esc(d0)}" required></label>
       <label class="field"><span>작성자</span><input type="text" name="who" value="${esc(who0)}" placeholder="예: 노기영" required></label></div>
@@ -949,16 +949,16 @@ async function viewIssues(main) {
   const stat = (k, label, n, on, cls = '') => `<button type="button" class="iss-stat ${cls} ${on ? 'on' : ''}" data-stat="${k}"><b>${n}</b><span>${label}</span></button>`;
   main.innerHTML = `<div class="iss">
     <div class="iss-head">
-      <div><h2>🧰 기술 이슈</h2><p>주간 영업일지에서 모은 기술 이슈·기능 제약 · ${ymd(first)} ~ ${ymd(last)} · 본사 전용</p></div>
+      <div><h2>기술 이슈</h2><p>주간 영업일지에서 모은 기술 이슈·기능 제약 · ${ymd(first)} ~ ${ymd(last)} · 본사 전용</p></div>
       <div class="iss-acts">
-        <button type="button" class="btn small ghost" id="isCsv" title="지금 보이는 조건의 이슈를 엑셀(CSV)로 받기">⬇ 엑셀로 받기</button>
-        ${isSuper() ? `<label class="btn small ghost" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">⬆ 파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>
-        <label class="btn small ghost" title="주간 영업일지(PDF·텍스트)를 올리면 기술 관련 줄을 골라 기존 이슈에 붙이거나 새로 등록합니다">📄 영업일지 넣기<input type="file" id="isDiary" accept=".pdf,.txt" hidden></label>
+        <button type="button" class="btn small ghost" id="isCsv" title="지금 보이는 조건의 이슈를 엑셀(CSV)로 받기">엑셀로 받기</button>
+        ${isSuper() ? `<label class="btn small ghost" title="정리된 이슈 파일(.json)을 올리면 같은 번호는 덮어쓰고 새 번호는 추가합니다">파일 올리기<input type="file" id="isImp" accept=".json" hidden></label>
+        <label class="btn small ghost" title="주간 영업일지(PDF·텍스트)를 올리면 기술 관련 줄을 골라 기존 이슈에 붙이거나 새로 등록합니다">영업일지 넣기<input type="file" id="isDiary" accept=".pdf,.txt" hidden></label>
         <button type="button" class="btn small primary" id="isAdd">＋ 이슈 등록</button>` : ''}
       </div>
     </div>
-    <form class="iss-search" id="isf"><span class="ico" aria-hidden="true">🔍</span>
-      <input type="search" name="q" value="${esc(q)}" placeholder="증상·키워드로 찾기 — 예: 키오스크 멈춤, 망취소, 주유기 연동" autocomplete="off">
+    <form class="iss-search" id="isf"><span class="ico" aria-hidden="true">${ico('search')}</span>
+      <input type="search" name="q" value="${esc(q)}" placeholder="증상·키워드로 찾기 (예: 키오스크 멈춤, 망취소, 주유기 연동)" autocomplete="off">
       ${q ? '<button type="button" class="iss-x" id="isClr" aria-label="검색 지우기">✕</button>' : ''}<button class="btn primary">검색</button></form>
     ${q ? '' : `<div class="iss-pop"><span>자주 나오는 키워드</span>${issuePopular(all).map((w) => `<button type="button" data-kw="${esc(w)}">${esc(w)}</button>`).join('')}</div>`}
     <div class="iss-stats">
@@ -1099,7 +1099,7 @@ async function viewBoard(main) {
   const { data: posts, error } = await q; if (error) throw error;
   const reads = await readMap(posts.map((p) => p.id));
   main.innerHTML = `
-    <div class="bar">${isAdmin() ? agencySelect() : `<h2>💬 1:1 문의 <small class="muted">${esc(agencyName(st.agency))}</small></h2>`}
+    <div class="bar">${isAdmin() ? agencySelect() : `<h2>1:1 문의 <small class="muted">${esc(agencyName(st.agency))}</small></h2>`}
       <div class="chips">${[['all', '전체'], ['notice', '공지'], ['file', '자료'], ['question', '문의']].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
       ${searchBox('제목·내용 검색')}
       <div class="grow"></div><button class="btn primary" id="new">${isAdmin() ? '새 글 · 자료 올리기' : '문의하기'}</button></div>
@@ -1143,7 +1143,7 @@ async function viewPost(main) {
   const canDelete = isAdmin() || p.author_id === me.id;
   main.innerHTML = `
     <div class="bar"><button class="btn" id="back">← 목록</button><div class="grow"></div>
-      ${isSuper() && p.kind === 'question' ? '<button class="btn small" id="toFaq">❓ FAQ로 등록</button> ' : ''}${canDelete ? '<button class="btn danger small" id="del">글 삭제</button>' : ''}</div>
+      ${isSuper() && p.kind === 'question' ? '<button class="btn small" id="toFaq">FAQ로 등록</button> ' : ''}${canDelete ? '<button class="btn danger small" id="del">글 삭제</button>' : ''}</div>
     <div class="card post">
       <span class="badge ${p.kind}">${KIND[p.kind]}</span>
       <h3>${esc(p.title)}</h3>
@@ -1298,16 +1298,16 @@ async function viewHqMap(main) {
     : rows.filter((r) => sel === '__all' || r.mgr_name === sel);
   const title = sel === '__all' ? `전체 매핑 ${rows.length}곳` : sel === '__none' ? `담당자 없는 대리점 ${unmapped.length}곳` : `${sel} · ${mgrTeam.get(sel) || ''}`;
   const targets = [...mgrTeam.keys()].sort((a, b) => (mgrTeam.get(a) || '').localeCompare(mgrTeam.get(b) || '') || a.localeCompare(b));
-  main.innerHTML = `<div class="iss-head"><div><h2>🧭 담당자 매핑</h2><p>왼쪽에서 담당자를 고르고, 오른쪽에서 대리점을 체크해 <b>다른 담당자에게 옮기면</b> 됩니다. 본사 직원은 자기 이름의 대리점을, 👑 팀장은 팀 전체를 봅니다. 여기서 옮긴 대리점은 고정되어 네이버 정산을 올려도 바뀌지 않습니다.</p></div></div>
+  main.innerHTML = `<div class="iss-head"><div><h2>담당자 매핑</h2><p>왼쪽에서 담당자를 고르고, 오른쪽에서 대리점을 체크해 <b>다른 담당자에게 옮기면</b> 됩니다. 본사 직원은 자기 이름의 대리점을, 팀장은 팀 전체를 봅니다. 여기서 옮긴 대리점은 고정되어 네이버 정산을 올려도 바뀌지 않습니다.</p></div></div>
     <div class="hm2">
       <aside class="card hm2-side">
         <button type="button" class="hm2-it ${sel === '__all' ? 'on' : ''}" data-hs="__all"><span>전체</span><small>${rows.length}</small></button>
         <button type="button" class="hm2-it warn ${sel === '__none' ? 'on' : ''}" data-hs="__none"><span>담당자 없음</span><small>${unmapped.length}</small></button>
         ${teams.map((t) => { const lead = leads.find((x) => x.team === t); const ms = targets.filter((n) => mgrTeam.get(n) === t);
-          return `<div class="hm2-team"><div class="hm2-th"><b>${esc(t)}</b>${lead ? `<button type="button" class="hm2-lead" data-hlead="${esc(t)}" title="팀장 — 팀 전체를 봅니다 (눌러서 변경)">👑 ${esc(lead.name)}</button>` : `<button type="button" class="link small" data-hlead="${esc(t)}">팀장 지정</button>`}</div>
+          return `<div class="hm2-team"><div class="hm2-th"><b>${esc(t)}</b>${lead ? `<button type="button" class="hm2-lead" data-hlead="${esc(t)}" title="팀장: 팀 전체를 봅니다 (눌러서 변경)">${esc(lead.name)}</button>` : `<button type="button" class="link small" data-hlead="${esc(t)}">팀장 지정</button>`}</div>
           ${ms.map((n) => `<button type="button" class="hm2-it ${sel === n ? 'on' : ''}" data-hs="${esc(n)}"><span>${esc(n)}${joined.has(n) ? ' <i class="hm2-on" title="사이트 가입함">●</i>' : ''}</span><small>${cnt(n)}</small></button>`).join('') || '<p class="muted small" style="margin:4px 10px">담당자 없음</p>'}</div>`; }).join('')}
         <button type="button" class="btn small block" id="hmNewMgr" style="margin-top:10px">＋ 담당자 추가</button>
-        <p class="muted small hm2-legend">● 사이트 가입함 · 👑 팀장</p>
+        <p class="muted small hm2-legend">● 사이트 가입함 · 팀장</p>
       </aside>
       <section class="card hm2-main">
         <div class="hm2-head"><h3>${esc(title)}</h3><input type="search" id="hmQ" class="ns-search" placeholder="코드·대리점명 찾기" value="${esc(q)}"></div>
@@ -1315,7 +1315,7 @@ async function viewHqMap(main) {
           <span class="hm2-move" hidden><b id="hmN">0</b>곳을 <select id="hmTo"><option value="">— 옮길 담당자 —</option>${teams.map((t) => `<optgroup label="${esc(t)}">${targets.filter((n) => mgrTeam.get(n) === t).map((n) => `<option ${n === sel ? 'disabled' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}${sel !== '__none' ? '<option value="__none">담당자 없음으로 빼기</option>' : ''}</select>
           <button type="button" class="btn small primary" id="hmGo">옮기기</button></span></div>
         <div class="hm2-list">${list.map((r) => `<label class="hm2-row" data-hm="${esc(r.agency_code)}"><input type="checkbox" class="hm-ck"><span class="hm2-code">${esc(r.agency_code)}</span><span class="hm2-name">${esc(dir.get(r.agency_code) || '')}</span>
-            ${sel === '__all' ? `<span class="hm2-who">${esc(r.mgr_name)}</span>` : ''}${r.locked ? '<span class="hm2-lock" title="본사 지정 — 정산을 올려도 안 바뀜">🔒</span>' : ''}</label>`).join('') || '<p class="muted" style="padding:16px">대리점이 없습니다.</p>'}</div>
+            ${sel === '__all' ? `<span class="hm2-who">${esc(r.mgr_name)}</span>` : ''}${r.locked ? '<span class="hm2-lock" title="본사 지정: 정산을 올려도 안 바뀜">고정</span>' : ''}</label>`).join('') || '<p class="muted" style="padding:16px">대리점이 없습니다.</p>'}</div>
       </section>
     </div>`;
   const qi = main.querySelector('#hmQ');
@@ -1369,7 +1369,7 @@ async function viewUsers(main) {
   const roleSel = (r) => `<select class="rl"><option value="staff" ${r !== 'owner' && r !== 'manager' ? 'selected' : ''}>직원</option><option value="owner" ${r === 'owner' ? 'selected' : ''}>대표자</option>${isSuper() ? `<option value="prospect" ${r === 'prospect' ? 'selected' : ''}>신규 대리점</option><option value="manager" ${r === 'manager' ? 'selected' : ''}>본사 담당자</option>` : ''}</select>`;
   const managers = users.filter((u) => u.role === 'manager' && u.status === 'approved');
   const prospects = users.filter((u) => u.role === 'prospect' && u.status === 'approved');
-  const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}${u.requested_role === 'prospect' ? ` · 영업담당 <b>${esc(u.sales_rep || '미입력')}</b>` : ''}</div>`;
+  const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">수정</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}${u.requested_role === 'prospect' ? ` · 영업담당 <b>${esc(u.sales_rep || '미입력')}</b>` : ''}</div>`;
   main.innerHTML = `
     <div class="bar"><h2>가입 승인</h2></div>
     <div class="card"><table class="tbl"><thead><tr><th>신청자</th><th>적어낸 대리점</th><th>연결할 대리점</th><th>구분</th><th></th></tr></thead><tbody>
@@ -1436,7 +1436,7 @@ async function viewMenus(main) {
   const H = {}; (rows || []).forEach((r) => { H[r.agency_code] = { hidden: new Set(r.hidden || []), by: r.updated_by, at: r.updated_at }; });
   const list = agencies.slice().sort((a, b) => String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }));
   const off = (c, k) => H[c]?.hidden.has(k);
-  main.innerHTML = `<div class="bar"><h2>🔐 메뉴 권한</h2></div>
+  main.innerHTML = `<div class="bar"><h2>메뉴 권한</h2></div>
     <p class="hint">${isSuper() ? '모든 대리점' : '담당 대리점'}의 메뉴를 켜고 끕니다. 스위치를 끄면 그 대리점의 대표자·직원 화면에서 메뉴가 사라지고, 홈 화면·검색·알림에서도 빠집니다. 바꾸면 바로 저장됩니다.<br>
     <small>'대표자만' 메뉴는 원래 직원에게는 보이지 않습니다. 홈은 항상 보입니다. <b>여러 곳을 한 번에</b> 바꾸려면 왼쪽 칸을 체크하세요.</small></p>
     <input type="text" class="agc-filter mn-q" placeholder="코드 또는 대리점명으로 찾기">
@@ -1537,7 +1537,7 @@ async function viewAgencies(main) {
     return `<button type="button" class="ag-users" data-users="${esc(a.code)}" aria-expanded="${st.agOpen === a.code}">${l.length}명 <small>(대표 ${own} · 직원 ${l.length - own})</small> <span class="ag-caret">${st.agOpen === a.code ? '▴' : '▾'}</span></button>${own ? '' : '<span class="ct-st red ag-noown">대표 없음</span>'}`;
   };
   const userRows = (a) => `<tr class="ag-urow" ${st.agOpen === a.code ? '' : 'hidden'}><td></td><td colspan="4"><table class="ag-utbl"><thead><tr><th>이름</th><th>아이디 (이메일)</th><th>연락처</th><th>가입일</th><th>구분</th><th></th></tr></thead><tbody>
-      ${(byAg[a.code] || []).map((u) => `<tr data-u="${u.id}"><td><b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">✏️</button></td><td class="ag-mail">${esc(u.email)}</td><td>${esc(u.phone || '-')}</td><td>${fmt(u.created_at).slice(0, 10)}</td>
+      ${(byAg[a.code] || []).map((u) => `<tr data-u="${u.id}"><td><b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">수정</button></td><td class="ag-mail">${esc(u.email)}</td><td>${esc(u.phone || '-')}</td><td>${fmt(u.created_at).slice(0, 10)}</td>
         <td><select class="ag-role"><option value="owner" ${u.agency_role === 'owner' ? 'selected' : ''}>대표</option><option value="staff" ${u.agency_role !== 'owner' ? 'selected' : ''}>직원</option></select></td>
         <td style="text-align:right"><button class="btn small" data-urole="${u.id}" disabled>변경</button></td></tr>`).join('')}</tbody></table>
       <p class="hint">대표는 계약·대리점 정보·직원 승인 메뉴를 쓰고, 전자계약에 날인할 수 있습니다. 직원은 공지·자료실·게시판만 씁니다.</p></td></tr>`;
@@ -1600,7 +1600,7 @@ async function viewAgencies(main) {
 // =====================================================================
 const MD_TOOLS = [
   ['H', '제목', '\n## ', ''], ['B', '굵게', '**', '**'], ['•', '목록', '\n- ', ''], ['1.', '번호 목록', '\n1. ', ''],
-  ['☑', '체크리스트', '\n- [ ] ', ''], ['❝', '인용', '\n> ', ''], ['🔗', '링크', '[', '](https://)'],
+  ['☐', '체크리스트', '\n- [ ] ', ''], ['“', '인용', '\n> ', ''], ['링크', '링크', '[', '](https://)'],
   ['▦', '표', '\n| 항목 | 내용 |\n|---|---|\n| ', ' |  |\n'], ['—', '구분선', '\n\n---\n', ''],
 ];
 function mdEditor(name, value, rows = 14) {
@@ -1683,9 +1683,9 @@ function showLoginBrief(items, go, ctx = {}) {
   const libN = (all.find(([k]) => k === 'library') || [])[2] || 0;
   const list = all.filter(([k]) => k !== 'library');
   const wrap = document.createElement('div'); wrap.className = 'modal-bg';
-  wrap.innerHTML = `<div class="modal card brief" role="dialog" aria-modal="true"><h3>🔔 새 알림 ${all.reduce((a, [, , n]) => a + n, 0)}건</h3>
+  wrap.innerHTML = `<div class="modal card brief" role="dialog" aria-modal="true"><h3>새 알림 ${all.reduce((a, [, , n]) => a + n, 0)}건</h3>
     <p class="hint">${esc(me.contact_name || '')}님, 확인이 필요한 항목입니다. 항목을 누르면 내용을 볼 수 있습니다.</p>
-    ${libN ? `<section class="brief-lib"><div class="brief-lib-h"><span>📚 새로 올라온 자료 <b>${libN}</b></span><button type="button" class="link" data-liball>자료실 가기 ›</button></div>
+    ${libN ? `<section class="brief-lib"><div class="brief-lib-h"><span>새로 올라온 자료 <b>${libN}</b></span><button type="button" class="link" data-liball>자료실 가기 ›</button></div>
       <div class="brief-lib-row" id="briefLib"><div class="brief-load">불러오는 중…</div></div></section>` : ''}
     ${list.length ? `<ul class="brief-list">${list.map(([k, l, n]) => `<li data-k="${k}"><button type="button" class="brief-row" aria-expanded="false"><span class="brief-car">▸</span><span>${esc(l)}</span><b>${n}건</b></button>
       <div class="brief-det" hidden></div></li>`).join('')}</ul>` : ''}
@@ -1702,7 +1702,7 @@ function showLoginBrief(items, go, ctx = {}) {
     briefDetails('library', ctx).then((rows) => {
       const box = wrap.querySelector('#briefLib'); if (!box) return;
       box.innerHTML = rows.length ? rows.slice(0, 8).map((r, j) => `<button type="button" class="brief-lc" data-j="${j}">
-        <span class="brief-lc-top"><span class="brief-lc-ic">${esc(r.icon || '📄')}</span><em>NEW</em></span>
+        <span class="brief-lc-top"><em>NEW</em></span>
         <b>${esc(r.t)}</b>${r.sum ? `<small>${esc(String(r.sum).replace(/\s+/g, ' ').slice(0, 70))}</small>` : ''}
         <i>${esc(ago(r.at))}</i></button>`).join('') : '<div class="brief-load">표시할 자료가 없습니다.</div>';
       box.querySelectorAll('.brief-lc').forEach((b) => b.onclick = () => open(rows[+b.dataset.j].nav));
@@ -1773,7 +1773,7 @@ async function uploadCommon(file, ref) {
 }
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, PDF_EXT = /\.pdf$/i, XLS_EXT = /\.(xlsx|xlsm|xls|csv)$/i;
 const canPreview = (n) => IMG_EXT.test(n) || PDF_EXT.test(n) || XLS_EXT.test(n);
-const fileIcon = (n) => IMG_EXT.test(n) ? '🖼' : PDF_EXT.test(n) ? '📕' : XLS_EXT.test(n) ? '📊' : /\.(docx?|hwpx?)$/i.test(n) ? '📄' : /\.(pptx?)$/i.test(n) ? '📙' : /\.(zip|7z)$/i.test(n) ? '🗜' : '📎';
+const fileIcon = (n) => { const e = (String(n).match(/\.([a-z0-9]{2,4})$/i) || [, ''])[1].toUpperCase(); return e ? `<span class="fext">${e === 'JPEG' ? 'JPG' : e}</span>` : ''; };
 const pvBtn = (f) => canPreview(f.file_name) ? `<button type="button" class="btn small" data-pv="${esc(f.storage_path)}" data-name="${esc(f.file_name)}">미리보기</button>` : '';
 function commonFilesHtml(files, editable = false) {
   if (!files?.length) return '';
@@ -1846,7 +1846,7 @@ async function openPreview(path, name, page = 0) {
     } else if (PDF_EXT.test(name)) {
       const purl = page > 1 ? `${url}#page=${page}` : url;
       body.innerHTML = `<iframe class="lb-pdf" src="${esc(purl)}" title="${esc(name)}"></iframe>
-        <a class="lb-open" href="${esc(purl)}" target="_blank" rel="noopener">화면에 안 보이면 새 창에서 열기 ↗</a>`;
+        <a class="lb-open" href="${esc(purl)}" target="_blank" rel="noopener">화면에 안 보이면 새 창에서 열기 </a>`;
     } else if (XLS_EXT.test(name)) {
       const sheets = await workbookOf(path, name);
       const zoomUi = box.querySelector('.lb-zoom'); zoomUi.hidden = false;
@@ -1906,10 +1906,10 @@ async function viewNotices(main) {
   main.innerHTML = `<div class="bar"><h2>공지사항</h2>${searchBox('공지 검색')}<div class="grow"></div>
     ${isSuper() ? '<button class="btn primary" id="newN">공지 작성</button>' : ''}</div>
     <div class="card list">${list.length ? list.map((n) => `<div class="item notice-row ${pinActive(n) ? 'pinned' : ''}" data-n="${n.id}">
-      <span class="badge ${pinActive(n) ? 'notice' : 'gray'}">${pinActive(n) ? '📌 중요' + pinLabel(n) : '공지'}</span>
+      <span class="badge ${pinActive(n) ? 'notice' : 'gray'}">${pinActive(n) ? '중요' + pinLabel(n) : '공지'}</span>
       <div><div class="t">${esc(n.title)}${isNew(n.created_at) ? ' <span class="new">N</span>' : ''}</div>
         ${plain(n.body, 80) ? `<div class="snip">${esc(plain(n.body, 80))}</div>` : ''}
-        <div class="meta"><span>${esc(n.author_name || '')}</span>${n.common_files?.[0]?.count ? `<span>📎 ${n.common_files[0].count}</span>` : ''}</div></div>
+        <div class="meta"><span>${esc(n.author_name || '')}</span>${n.common_files?.[0]?.count ? `<span>첨부 ${n.common_files[0].count}</span>` : ''}</div></div>
       <div class="right">${fmt(n.created_at).slice(0, 10)}</div></div>`).join('')
       : `<div class="empty">${st.q ? '검색 결과가 없습니다.' : '등록된 공지가 없습니다.'}</div>`}</div>`;
   bindSearchBox(main);
@@ -1928,13 +1928,13 @@ async function viewNotice(main) {
   main.innerHTML = `<div class="bar"><button class="btn" id="back">← 목록</button><div class="grow"></div>
     ${isSuper() ? '<button class="btn small" id="edit">수정</button> <button class="btn small danger" id="del">삭제</button>' : ''}</div>
     <article class="card post">
-      <span class="badge ${pinActive(n) ? 'notice' : 'gray'}">${pinActive(n) ? '📌 중요 공지' + pinLabel(n) : '공지'}</span>
+      <span class="badge ${pinActive(n) ? 'notice' : 'gray'}">${pinActive(n) ? '중요 공지' + pinLabel(n) : '공지'}</span>
       <h3>${esc(n.title)}</h3>
       <div class="meta">${esc(n.author_name || '')} · ${fmt(n.created_at)}${n.updated_at && new Date(n.updated_at) - new Date(n.created_at) > 60000 ? ` (수정 ${fmt(n.updated_at)})` : ''}</div>
       <div class="md body-md">${md(n.body)}</div>
       ${commonFilesHtml(files)}
     </article>
-    ${isAdmin() ? '<section class="card rd-box" id="rdBox"><div class="rd-head">👀 대리점 읽음 현황 <span class="muted small">불러오는 중…</span></div></section>' : ''}`;
+    ${isAdmin() ? '<section class="card rd-box" id="rdBox"><div class="rd-head">대리점 읽음 현황 <span class="muted small">불러오는 중…</span></div></section>' : ''}`;
   main.querySelector('#back').onclick = () => { st.noticeId = null; render(); };
   if (!isAdmin()) sb.from('notice_reads').insert({ notice_id: n.id }).then(() => {});
   else noticeReadBox(main.querySelector('#rdBox'), n.id);
@@ -1960,7 +1960,7 @@ async function viewNoticeEdit(main) {
   main.innerHTML = `<div class="bar"><button class="btn" id="back">← 취소</button><h2>${isNewN ? '공지 작성' : '공지 수정'}</h2></div>
     <form class="card form-card wide" id="nf">
       <label class="field"><span>제목</span><input type="text" name="title" required maxlength="200" value="${esc(n.title)}"></label>
-      <div class="pin-row"><label class="check"><input type="checkbox" name="pinned" ${n.pinned ? 'checked' : ''}> 📌 중요 공지 (홈 배너·목록 맨 위)</label>
+      <div class="pin-row"><label class="check"><input type="checkbox" name="pinned" ${n.pinned ? 'checked' : ''}> 중요 공지 (홈 배너·목록 맨 위)</label>
         <label class="check">고정 기한 <input type="date" name="pin_until" value="${esc(n.pin_until || '')}"> <small class="muted">비우면 계속 고정</small></label></div>
       <div class="field"><span>내용</span>${mdEditor('body', n.body)}</div>
       ${files.length ? `<div class="field"><span>기존 첨부파일</span>${commonFilesHtml(files, true)}</div>` : ''}
@@ -2116,12 +2116,12 @@ function libFind(lib, idx, q) {
 // ---------- 제품별 모아 보기 (제목·요약의 낱말로 자동 분류) ----------
 const LIB_PRODUCTS = [
   { k: 'connect', n: '네이버 커넥트', i: 'N', kw: ['커넥트', 'npayconnect', 'connect'] },
-  { k: 'qr', n: '이지QR', i: '📱', kw: ['이지qr', '네이버qr', 'easyqr'] },
-  { k: 'place', n: '플레이스 플러스', i: '📍', kw: ['플레이스플러스', '플레이스+', 'place+'] },
-  { k: 'order', n: '이지오더+', i: '🧾', kw: ['이지오더', 'easyorder', '테이블오더'] },
-  { k: 'pos', n: '이지포스', i: '🖥️', kw: ['이지포스', 'easypos', 'asp'], not: ['air', '에어'] },
-  { k: 'air', n: '이지포스 에어', i: '🪶', kw: ['이지포스에어', 'easyposair', '에어'] },
-  { k: 'talkpay', n: '이지톡페이', i: '💬', kw: ['이지톡페이', 'easytalkpay', '톡페이'] },
+  { k: 'qr', n: '이지QR', i: '', kw: ['이지qr', '네이버qr', 'easyqr'] },
+  { k: 'place', n: '플레이스 플러스', i: '', kw: ['플레이스플러스', '플레이스+', 'place+'] },
+  { k: 'order', n: '이지오더+', i: '', kw: ['이지오더', 'easyorder', '테이블오더'] },
+  { k: 'pos', n: '이지포스', i: '', kw: ['이지포스', 'easypos', 'asp'], not: ['air', '에어'] },
+  { k: 'air', n: '이지포스 에어', i: '', kw: ['이지포스에어', 'easyposair', '에어'] },
+  { k: 'talkpay', n: '이지톡페이', i: '', kw: ['이지톡페이', 'easytalkpay', '톡페이'] },
 ];
 const libProdOf = (p) => { const s = isNorm(`${p.title} ${p.summary}`); return LIB_PRODUCTS.filter((x) => x.kw.some((k) => s.includes(k)) && !(x.not || []).some((k) => s.includes(k))).map((x) => x.k); };
 function libProdChips(lib, cur) {
@@ -2157,7 +2157,7 @@ async function viewLibrary(main) {
 
   main.innerHTML = `<div class="lib">
     <aside class="lib-side card ${st.libPage || st.libCat || st.libQ || st.libProd ? 'collapsed' : ''}" id="lside">
-      <button type="button" class="lib-toggle" id="ltog">📂 분류 보기</button>
+      <button type="button" class="lib-toggle" id="ltog">분류 보기</button>
       <form class="lib-search" id="ls"><input type="search" name="q" placeholder="자료실 검색 (첨부 내용까지)" value="${esc(st.libQ)}"></form>
       <div class="lib-home ${!st.libCat && !st.libPage && !st.libQ && !st.libProd ? 'on' : ''}" id="lhome">자료실 홈</div>
       <div class="lib-home nv ${st.libCat === 'naver' ? 'on' : ''}" id="lnaver"><span class="nv-dot">N</span>네이버 커넥트 기능·업데이트</div>
@@ -2206,7 +2206,7 @@ const libBadge = (p) => p.created_at && daysAgo(p.created_at) < 7 ? ' <span clas
   : p.updated_at && daysAgo(p.updated_at) < 7 && (new Date(p.updated_at) - new Date(p.created_at)) > 864e5 ? ' <span class="new upd">UP</span>' : '';
 function pageCards(pages, cats) {
   return `<div class="pcards">${pages.map((p) => `<div class="pcard" data-goto-page="${p.id}">
-    <div class="pc-t">${p.featured ? '<span class="star">⭐</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
+    <div class="pc-t">${p.featured ? '<span class="star">★</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
     <div class="pc-m">${cats ? esc(catPath(cats, p.category_id).map((c) => c.name).join(' › ')) : esc(libSummary(p))}</div></div>`).join('')}</div>`;
 }
 
@@ -2243,9 +2243,9 @@ function pageRows(pages, lib, cats) {
     const exts = [...new Set(fs.map((f) => extOf(f.file_name)).filter(Boolean))];
     const one = fs.length === 1 ? fs[0] : null;
     return `<div class="prow" data-goto-page="${p.id}">
-      <div class="pr-thumb" data-thumb="${p.id}"><span class="pr-ph">${esc(p.icon || '📄')}<small>${esc(exts[0] || '글')}</small></span></div>
+      <div class="pr-thumb" data-thumb="${p.id}"><span class="pr-ph"><small>${esc(exts[0] || '글')}</small></span></div>
       <div class="pr-body">
-        <div class="pr-t">${p.featured ? '<span class="star">⭐</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
+        <div class="pr-t">${p.featured ? '<span class="star">★</span>' : ''}${esc(p.title)}${libBadge(p)}</div>
         ${sum ? `<div class="pr-s">${esc(sum)}</div>` : ''}
         <div class="pr-chips"><span class="kchip k-${kk}">${kn}</span>
           ${exts.map((e) => `<span class="fchip">${esc(e)}</span>`).join('')}
@@ -2297,11 +2297,11 @@ function libHomeView(el, lib) {
   const tops = catChildren(lib.cats, null);
   const recent = [...lib.pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
   const feat = lib.pages.filter((p) => p.featured);
-  el.innerHTML = `<div class="lib-head"><h2>📚 자료실</h2><p class="muted">제품을 고르거나, 분류를 선택하거나, 검색해서 자료를 찾으세요. 검색은 첨부 PDF 안의 내용까지 찾습니다.</p></div>
+  el.innerHTML = `<div class="lib-head"><h2>자료실</h2><p class="muted">제품을 고르거나, 분류를 선택하거나, 검색해서 자료를 찾으세요. 검색은 첨부 PDF 안의 내용까지 찾습니다.</p></div>
     <form class="lib-bigsearch" id="lbs"><input type="search" name="q" placeholder="예) 이지오더 주방프린터, 플레이스플러스 해제, 복수사업자" autocomplete="off"><button class="btn primary">검색</button></form>
     ${libProdChips(lib, null)}
     <div class="nv-banner" id="nvGo"><span class="nv-logo">N</span><div><b>네이버 커넥트 기능·업데이트</b><span>커넥트에 어떤 기능이 있는지 검색하고, 버전별 업데이트를 확인하세요 · 네이버 안내가 바뀌면 자동 반영</span></div><em>바로 가기 ›</em></div>
-    ${feat.length ? `<h3 class="section-title">⭐ 추천 자료</h3>${pageCards(feat, lib.cats)}<div style="height:18px"></div>` : ''}
+    ${feat.length ? `<h3 class="section-title">추천 자료</h3>${pageCards(feat, lib.cats)}<div style="height:18px"></div>` : ''}
     <div class="ccards">${tops.map((c, i) => `<div class="ccard" data-goto-cat="${c.id}"><div class="cc-i">${numBadge(i + 1, true)}</div>
       <div class="cc-t">${esc(c.name)}</div><div class="cc-m">자료 ${catPageCount(lib.cats, lib.pages, c.id)}개</div></div>`).join('')
       || '<div class="empty">아직 분류가 없습니다.</div>'}</div>
@@ -2316,7 +2316,7 @@ function libHomeView(el, lib) {
       .map((r) => ({ r, p: lib.pages.find((x) => x.id === r.page_id) })).filter((x) => x.p);
     if (!top.length) return;
     const sec = document.createElement('div');
-    sec.innerHTML = `<h3 class="section-title">👀 최근 30일 많이 본 자료 <small class="muted">(본사만 보임)</small></h3>
+    sec.innerHTML = `<h3 class="section-title">최근 30일 많이 본 자료 <small class="muted">(본사만 보임)</small></h3>
       <div class="card pv-top">${top.map(({ r, p }, i) => `<div class="pv-row" data-goto-page="${p.id}"><b>${i + 1}</b><span>${esc(p.title)}</span><em>${r.agencies}개 대리점 · ${r.views}회</em></div>`).join('')}</div>`;
     el.appendChild(sec); bindPageCards(sec);
   });
@@ -2379,11 +2379,11 @@ function catDialog(cat, parentId, lib) {
     ? `<label class="field"><span>상위 분류</span><select name="parent"><option value="">(최상위)</option>${catChildren(lib.cats, null).filter((c) => c.id !== cat.id)
         .map((c) => `<option value="${c.id}" ${c.id === cat.parent_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '';
   modal(isEdit ? '분류 편집' : (parentId ? '하위 분류 추가' : '분류 추가'), `
-    <div class="row-icon"><label class="field"><span>아이콘</span><input type="text" name="icon" maxlength="4" value="${esc(cat?.icon || '📁')}"></label>
+    <div class="row-icon"><label class="field"><span>아이콘</span><input type="text" name="icon" maxlength="4" value="${esc(cat?.icon || '')}"></label>
     <label class="field"><span>분류 이름</span><input type="text" name="name" required maxlength="60" value="${esc(cat?.name || '')}"></label></div>
     <label class="field"><span>순서 <small>(작을수록 위)</small></span><input type="text" name="sort" inputmode="numeric" value="${cat?.sort ?? ''}"></label>
     ${parentOpts}`, async (v) => {
-    const row = { name: v.name.trim(), icon: v.icon.trim() || '📁', sort: parseInt(v.sort, 10) || 0 };
+    const row = { name: v.name.trim(), icon: v.icon.trim() || '', sort: parseInt(v.sort, 10) || 0 };
     if (parentOpts) row.parent_id = v.parent ? Number(v.parent) : null;
     if (!isEdit) row.parent_id = parentId;
     const r = isEdit ? await sb.from('lib_categories').update(row).eq('id', cat.id)
@@ -2405,7 +2405,7 @@ async function libPageView(el, lib) {
   if (!isAdmin()) sb.from('lib_views').insert({ page_id: p.id }).then(() => {});
   else sb.rpc('lib_view_stats', { days: 90 }).then(({ data }) => {
     const r = (data || []).find((x) => x.page_id === p.id), box = el.querySelector('#pvStat');
-    if (box) box.innerHTML = ` · <b class="pv-stat">👀 최근 90일 ${r ? `${r.agencies}개 대리점 · ${r.views}회 열람` : '열람 없음'}</b>`;
+    if (box) box.innerHTML = ` · <b class="pv-stat">최근 90일 ${r ? `${r.agencies}개 대리점 · ${r.views}회 열람` : '열람 없음'}</b>`;
   });
   el.innerHTML = `${crumbs(lib, p.category_id, esc(p.title))}
     <article class="card lib-page">
@@ -2463,7 +2463,7 @@ async function naverView(el) {
   const latest = all.filter((r) => r.kind === 'update').sort((a, b) => String(b.released).localeCompare(String(a.released)))[0];
   const ver = (r) => r.version ? `<span class="nv-ver">v${esc(r.version)}${r.kind === 'feature' ? '~' : ''}</span>` : '';
   const stat = (r) => r.status ? `<span class="nv-st ${nvStatusCls(r.status)}">${esc(r.status)}</span>` : '';
-  const link = (r) => r.url ? `<a class="nv-link" href="${esc(r.url)}" target="_blank" rel="noopener">네이버 안내 ↗</a>` : '';
+  const link = (r) => r.url ? `<a class="nv-link" href="${esc(r.url)}" target="_blank" rel="noopener">네이버 안내 </a>` : '';
   const adm = (r) => isSuper() ? `<span class="nv-adm"><button type="button" class="link" data-nvedit="${r.id}">편집</button><button type="button" class="link danger" data-nvdel="${r.id}">삭제</button></span>` : '';
   const card = (r) => `<article class="nv-card ${st.nvOpen === r.id ? 'open' : ''}" data-nv="${r.id}">
       <div class="nv-ch"><span class="nv-cat">${esc(r.kind === 'feature' ? r.cat : r.kind === 'update' ? '업데이트' : '공지·정책')}</span>${ver(r)}${stat(r)}${nvNew(r) ? '<span class="nv-new">NEW</span>' : ''}</div>
@@ -2503,7 +2503,7 @@ async function naverView(el) {
       <div class="nv-quick">${['쿠폰', '지역화폐', '외국인 결제', '미니 키오스크', '리뷰', '지원 POS', '업데이트 방법'].map((w) => `<button type="button" data-nvq="${w}">${w}</button>`).join('')}</div>
     </section>
     ${q ? '' : `<div class="nv-tabs">${NV_TABS.map(([k, l]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-nvt="${k}">${l} <em>${all.filter((r) => r.kind === k).length}</em></button>`).join('')}
-      <span class="sp"></span><a class="btn small ghost" href="https://guide.naverfincorp.com/partner" target="_blank" rel="noopener">네이버 대리점 가이드 ↗</a>${isSuper() ? '<button type="button" class="btn small primary" id="nvAdd">＋ 항목 추가</button>' : ''}</div>`}
+      <span class="sp"></span><a class="btn small ghost" href="https://guide.naverfincorp.com/partner" target="_blank" rel="noopener">네이버 대리점 가이드 </a>${isSuper() ? '<button type="button" class="btn small primary" id="nvAdd">＋ 항목 추가</button>' : ''}</div>`}
     <div class="nv-content">${content}</div>`;
   bindCrumbs(el);
   el.querySelector('#nvf').onsubmit = (e) => { e.preventDefault(); st.nvQ = cleanQ(e.target.q.value); st.nvOpen = null; render(); };
@@ -2548,12 +2548,12 @@ let touchedSeen = false;
 async function noticeReadBox(box, nid) {
   if (!box) return;
   const { data, error } = await sb.rpc('notice_read_status', { nid });
-  if (error) { box.innerHTML = '<div class="rd-head">👀 대리점 읽음 현황 <span class="muted small">(데이터베이스 변경 v16 필요)</span></div>'; return; }
+  if (error) { box.innerHTML = '<div class="rd-head">대리점 읽음 현황 <span class="muted small">(데이터베이스 변경 v16 필요)</span></div>'; return; }
   const read = data.filter((r) => r.read_at), unread = data.filter((r) => !r.read_at);
   const pct = data.length ? Math.round(read.length / data.length * 100) : 0;
-  box.innerHTML = `<div class="rd-head">👀 대리점 읽음 현황 <b>${read.length}/${data.length}</b> <span class="rd-bar"><i style="width:${pct}%"></i></span><span class="muted small">${pct}%</span>
+  box.innerHTML = `<div class="rd-head">대리점 읽음 현황 <b>${read.length}/${data.length}</b> <span class="rd-bar"><i style="width:${pct}%"></i></span><span class="muted small">${pct}%</span>
       ${unread.length ? '<button type="button" class="btn small" id="rdCopy">안 읽은 대리점 복사</button>' : ''}</div>
-    <div class="rd-cols"><div><h5>안 읽음 ${unread.length}</h5>${unread.map((r) => `<span class="rd-chip no">${esc(r.agency_name)}<small>${esc(r.agency_code)}</small></span>`).join('') || '<span class="muted small">모두 읽었습니다 🎉</span>'}</div>
+    <div class="rd-cols"><div><h5>안 읽음 ${unread.length}</h5>${unread.map((r) => `<span class="rd-chip no">${esc(r.agency_name)}<small>${esc(r.agency_code)}</small></span>`).join('') || '<span class="muted small">모두 읽었습니다 </span>'}</div>
       <div><h5>읽음 ${read.length}</h5>${read.map((r) => `<span class="rd-chip">${esc(r.agency_name)}<small>${ago(r.read_at)}${r.readers > 1 ? ` · ${r.readers}명` : ''}</small></span>`).join('') || '<span class="muted small">아직 없습니다</span>'}</div></div>
     <p class="muted small">가입한 사용자가 있는 대리점 기준 · 대리점 사용자가 공지를 열면 기록됩니다.</p>`;
   const cp = box.querySelector('#rdCopy');
@@ -2576,7 +2576,7 @@ async function viewActivity(main) {
   const joined = rows.filter((r) => r.members);
   const avg = (arr) => arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : 0;
   main.innerHTML = `<div class="ac">
-    <div class="iss-head"><div><h2>📊 대리점 활동</h2><p>최근 30일 기준 · 접속·공지 확인·자료 열람·문의 · ${isSuper() ? '전체 대리점' : '담당 대리점'}</p></div></div>
+    <div class="iss-head"><div><h2>대리점 활동</h2><p>최근 30일 기준 · 접속·공지 확인·자료 열람·문의 · ${isSuper() ? '전체 대리점' : '담당 대리점'}</p></div></div>
     <div class="iss-stats ac-stats">
       <div class="iss-stat"><b>${joined.length}<small>/${rows.length}</small></b><span>가입한 대리점</span></div>
       <div class="iss-stat ing"><b>${joined.filter((r) => age(r.last_seen) <= 7).length}</b><span>7일 내 접속</span></div>
@@ -2622,9 +2622,9 @@ async function viewUserActivity(main) {
   const agName = (c) => agencies.find((a) => a.code === c)?.name || '';
   const kindOf = (u) => u.role === 'admin' ? '총관리자' : u.role === 'manager' ? '본사 담당자' : u.requested_role === 'prospect' && !u.agency_code ? '신규 대리점' : u.agency_role === 'owner' ? '대표자' : '직원';
   const ev = new Map(); const push = (uid, e) => { if (!uid) return; if (!ev.has(uid)) ev.set(uid, []); ev.get(uid).push(e); };
-  (nr.data || []).forEach((r) => push(r.user_id, { t: r.read_at, k: 'n', l: `📢 공지 확인 · ${nTitle.get(r.notice_id) || '(삭제된 공지)'}` }));
-  (lv.data || []).forEach((r) => push(r.user_id, { t: r.viewed_at, k: 'l', l: `📚 자료 열람 · ${lTitle.get(r.page_id) || '(삭제된 자료)'}` }));
-  (po.data || []).forEach((r) => push(r.author_id, { t: r.created_at, k: 'p', l: `💬 글 작성 · ${r.title}` }));
+  (nr.data || []).forEach((r) => push(r.user_id, { t: r.read_at, k: 'n', l: `공지 확인 · ${nTitle.get(r.notice_id) || '(삭제된 공지)'}` }));
+  (lv.data || []).forEach((r) => push(r.user_id, { t: r.viewed_at, k: 'l', l: `자료 열람 · ${lTitle.get(r.page_id) || '(삭제된 자료)'}` }));
+  (po.data || []).forEach((r) => push(r.author_id, { t: r.created_at, k: 'p', l: `글 작성 · ${r.title}` }));
   (cm.data || []).forEach((r) => push(r.author_id, { t: r.created_at, k: 'c', l: `↳ 댓글 · ${pTitle.get(r.post_id) || '문의'} — ${String(r.body || '').replace(/\s+/g, ' ').slice(0, 40)}` }));
   const DAY = 864e5, age = (d) => d ? (Date.now() - new Date(d).getTime()) / DAY : Infinity;
   const rows = (pr.data || []).map((u) => {
@@ -2641,7 +2641,7 @@ async function viewUserActivity(main) {
   const cnt = (k) => rows.filter((r) => (k === 'agency' ? !['총관리자', '본사 담당자'].includes(r.kind) : k === 'hq' ? ['총관리자', '본사 담당자'].includes(r.kind) : k === 'all' || r.st8 === k)).length;
   const sel = st.uaUser && rows.find((r) => r.u.id === st.uaUser);
   main.innerHTML = `<div class="ac">
-    <div class="iss-head"><div><h2>👤 사용자 활동</h2><p>사람별 접속·공지 확인·자료 열람·문의·댓글 · 최근 ${days}일 · <b>총관리자만 볼 수 있습니다</b></p></div>
+    <div class="iss-head"><div><h2>사용자 활동</h2><p>사람별 접속·공지 확인·자료 열람·문의·댓글 · 최근 ${days}일 · <b>총관리자만 볼 수 있습니다</b></p></div>
       <div class="iss-sort">${[7, 30, 90].map((d) => `<button type="button" class="${days === d ? 'on' : ''}" data-uad="${d}">${d}일</button>`).join('')}</div></div>
     <div class="iss-stats ac-stats">
       <div class="iss-stat"><b>${ag.length}</b><span>대리점 사용자</span></div>
@@ -2687,19 +2687,19 @@ function docRowsHtml(list, admin) {
       <span class="doc-kind k${DOC_KINDS.indexOf(d.kind) + 1}">${esc(d.kind)}</span>
       <span class="doc-t"><span class="doc-tt">${fileIcon(d.file_name)} ${esc(d.title)}${!admin && !d.first_viewed_at ? ' <em class="doc-new">NEW</em>' : ''}</span><small>${esc(d.file_name)} · ${kb(d.size)}${d.note ? ' · ' + esc(d.note) : ''}</small></span>
       ${admin ? `<span class="doc-ag">${esc(agencyName(d.agency_code))} <small>${esc(d.agency_code)}</small></span><span class="doc-seen ${d.first_viewed_at ? 'ok' : ''}">${d.first_viewed_at ? '✓ 확인 ' + ago(d.first_viewed_at) : '미확인'}</span>` : `<span class="doc-d">${ago(d.created_at)}</span>`}
-      <button type="button" class="btn small" data-ddl="${d.id}">⬇ 받기</button>
+      <button type="button" class="btn small" data-ddl="${d.id}">받기</button>
       ${admin ? `<button type="button" class="link danger" data-ddel="${d.id}">삭제</button>` : ''}</div>`).join('');
 }
 async function viewSettle(main) {
   if (NS_ON && (st.sSeg || 'naver') === 'naver') {
-    main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급</h2><p>우리 대리점의 네이버 커넥트 정산 내역입니다. 대표자 계정에서만 보입니다.</p></div></div>${settleSeg('naver')}<div id="nsBox"></div>`;
+    main.innerHTML = `<div class="iss-head"><div><h2>정산·지급</h2><p>우리 대리점의 네이버 커넥트 정산 내역입니다. 대표자 계정에서만 보입니다.</p></div></div>${settleSeg('naver')}<div id="nsBox"></div>`;
     bindSettleSeg(main); return naverAgencyView(main.querySelector('#nsBox'), me.agency_code);
   }
   const { data, error } = await sb.from('agency_docs').select('*').order('period', { ascending: false }).order('created_at', { ascending: false });
   if (error) { main.innerHTML = '<div class="card empty">정산·지급 자료를 불러오지 못했습니다.</div>'; return; }
   const periods = [...new Set(data.map((d) => d.period))];
   const fresh = data.filter((d) => !d.first_viewed_at).length;
-  main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급 자료</h2><p>본사가 올린 우리 대리점의 정산서·지급내역입니다. 대표자 계정에서만 보입니다.${fresh ? ` · <b class="hl">새 자료 ${fresh}건</b>` : ''}</p></div></div>${settleSeg('files')}
+  main.innerHTML = `<div class="iss-head"><div><h2>정산·지급 자료</h2><p>본사가 올린 우리 대리점의 정산서·지급내역입니다. 대표자 계정에서만 보입니다.${fresh ? ` · <b class="hl">새 자료 ${fresh}건</b>` : ''}</p></div></div>${settleSeg('files')}
     ${periods.length ? periods.map((p) => `<section class="card doc-sec"><h3>${esc(p.replace('-', '년 '))}월 <small class="muted">${data.filter((d) => d.period === p).length}건</small></h3>
       ${docRowsHtml(data.filter((d) => d.period === p), false)}</section>`).join('') : '<div class="card empty">아직 올라온 정산·지급 자료가 없습니다.</div>'}
     <p class="muted small">자료 내용이 다르거나 궁금한 점은 1:1 문의로 남겨 주세요.</p>`;
@@ -2728,11 +2728,11 @@ async function guessAgency(file) {
       }
     } catch { /* 엑셀을 못 읽으면 직접 선택 */ }
   }
-  return { code: hits.length ? '' : '', how: hits.length > 1 ? `후보 ${hits.length}곳 — 직접 선택` : '직접 선택' };
+  return { code: hits.length ? '' : '', how: hits.length > 1 ? `후보 ${hits.length}곳, 직접 선택` : '직접 선택' };
 }
 async function viewSettleAdmin(main) {
   if (NS_ON && (st.sSeg || 'naver') === 'naver') {
-    main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급</h2><p>원본 엑셀을 올리면 대리점코드별로 나눠 저장합니다. <b>공개</b>한 달만 해당 대리점 대표자에게 보입니다.</p></div></div>${settleSeg('naver')}<div id="nsBox"></div>`;
+    main.innerHTML = `<div class="iss-head"><div><h2>정산·지급</h2><p>원본 엑셀을 올리면 대리점코드별로 나눠 저장합니다. <b>공개</b>한 달만 해당 대리점 대표자에게 보입니다.</p></div></div>${settleSeg('naver')}<div id="nsBox"></div>`;
     bindSettleSeg(main); return naverAdminView(main.querySelector('#nsBox'));
   }
   const per = st.sdP || ymNow(-1);
@@ -2742,9 +2742,9 @@ async function viewSettleAdmin(main) {
   const list = data.filter((d) => !q || `${agencyName(d.agency_code)}${d.agency_code}${d.title}`.includes(q));
   const got = new Set(data.map((d) => d.agency_code)), seenN = data.filter((d) => d.first_viewed_at).length;
   const agOpts = `<option value="">— 대리점 선택 —</option>${agencies.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} · ${esc(a.name)}</option>`).join('')}`;
-  main.innerHTML = `<div class="iss-head"><div><h2>💰 정산·지급 자료</h2><p>대리점별 정산서·지급내역을 올리면 해당 대리점 <b>대표자</b>만 볼 수 있습니다. 대리점에는 '새 정산·지급 자료' 알림이 뜹니다.</p></div></div>${settleSeg('files')}
+  main.innerHTML = `<div class="iss-head"><div><h2>정산·지급 자료</h2><p>대리점별 정산서·지급내역을 올리면 해당 대리점 <b>대표자</b>만 볼 수 있습니다. 대리점에는 '새 정산·지급 자료' 알림이 뜹니다.</p></div></div>${settleSeg('files')}
     <section class="card sd-up">
-      <h3>⬆ 자료 올리기</h3>
+      <h3>자료 올리기</h3>
       <div class="sd-opts"><label>정산월 <input type="month" id="sdPer" value="${esc(per)}"></label>
         <label>구분 <select id="sdKind">${DOC_KINDS.map((k) => `<option>${k}</option>`).join('')}</select></label>
         <label class="grow">메모 <input type="text" id="sdNote" placeholder="(선택) 예: 11/25 정산분"></label></div>
@@ -2828,6 +2828,21 @@ const settleSeg = (cur) => !NS_ON ? '' : `<div class="ns-tabs">${[['naver', '네
 const bindSettleSeg = (el) => el.querySelectorAll('[data-sseg]').forEach((b) => b.onclick = () => { st.sSeg = b.dataset.sseg; render(); });
 let nsXLSX = null;
 const loadXLSX = async () => (nsXLSX ||= await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'));
+
+// 선 아이콘 (이모지 대신, 글자색을 따라감)
+const ICO = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M17 8a5 5 0 0 1 0 8"/>',
+  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.3A8 8 0 1 1 21 12Z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  won: '<path d="M4 6l3.5 12L12 8l4.5 10L20 6"/><path d="M3 11h18"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+};
+const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n] || ''}</svg>`;
 
 // 정산 엑셀 내려받기 (서식 포함 — ExcelJS)
 let nsExcelJS = null;
@@ -2938,7 +2953,7 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       <div class="ns-mnav"><button type="button" class="ns-arrow" data-nsgo="1" ${rows[idx + 1] ? '' : 'disabled'} aria-label="이전 달">‹</button>
       <select id="nsMonth" class="ns-msel">${rows.map((x) => `<option value="${x.month}" ${x.month === r.month ? 'selected' : ''}>${ml(x.month)}</option>`).join('')}</select>
       <button type="button" class="ns-arrow" data-nsgo="-1" ${idx > 0 ? '' : 'disabled'} aria-label="다음 달">›</button>
-      <button type="button" class="btn small ns-xls" id="nsXlsTop" disabled>⬇ 엑셀 내려받기</button></div></div>
+      <button type="button" class="btn small ns-xls" id="nsXlsTop" disabled>엑셀 내려받기</button></div></div>
     <div class="ns-cards">
       <div class="ns-card main"><span>최종 받으신 금액 (부가세 포함)</span><b>${nW(nsTot(r))}원</b><small>공급가액 ${nW(r.final)} + 부가세 ${nW(nsVat(r))}</small></div>
       ${nsDed(r) ? `<div class="ns-card"><span>인센티브·유지보수료</span><b>${nW(r.pay)}원</b><small>네이버 지급 (공급가액)</small></div>
@@ -2946,7 +2961,7 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       : `<div class="ns-card"><span>인센티브·유지보수료</span><b>${nW(r.pay)}원</b><small>네이버 지급 (공급가액)</small></div>
       <div class="ns-card wait"><span>설치수수료·장비값 정산</span><b>월말 반영 예정</b><small>${r.inst_units ? `이번 달 설치 ${nW(r.inst_units)}대 · ` : ''}지급차감 확정 후 반영</small></div>`}
     </div>
-    ${nsDed(r) ? '' : `<div class="ns-note">📌 ${NS_DED_WAIT}</div>`}
+    ${nsDed(r) ? '' : `<div class="ns-note">${NS_DED_WAIT}</div>`}
     <p class="ns-prev">이미 지급된 내역입니다.${prev ? ` 전월(${ml(prev.month)}) ${nW(prev.final)}원 대비 <b class="${r.final >= prev.final ? 'up' : 'down'}">${nSign(r.final - prev.final)}원</b> (공급가액)` : ''}</p>
     <section class="card ns-sec"><div class="ns-sh"><h3>항목별 내역</h3><span class="ns-pill">${esc(ml(r.month))}</span></div>
       <table class="tbl ns-tbl"><thead><tr><th>항목</th><th>대상</th><th class="num">금액(공급가액)</th></tr></thead><tbody>
@@ -3012,7 +3027,7 @@ async function naverAgencyView(el, code, { admin = false } = {}) {
       : kind === 'maint'
         ? `<tr><td class="nm" title="${esc(d.m)}">${esc(d.m)}</td><td class="biz">${bizF(d.b)}</td><td class="num">${nW(d.pc)}</td><td class="num">${nW(d.pa)}</td><td class="num"><b>${nW(d.a)}</b></td></tr>`
         : `<tr class="${d.a < 0 ? 'neg' : ''}"><td class="nm" title="${esc(d.m)}">${esc(d.m)}${multiSp && kind === 'special' ? `<small class="ns-sub">${esc(d.l)}</small>` : ''}${d.n ? `<small class="ns-note">${esc(d.n)}</small>` : ''}</td><td class="biz">${bizF(d.b)}</td><td class="dt">${dateF(d.f)}</td><td class="dev">${esc(d.d)}</td><td class="num"><b>${nW(d.a)}</b></td></tr>`;
-    const html = `<div class="ns-sh"><h3>가맹점 상세</h3>${all.length ? '<button type="button" class="btn small" id="nsXls">⬇ 엑셀 내려받기</button>' : ''}</div>
+    const html = `<div class="ns-sh"><h3>가맹점 상세</h3>${all.length ? '<button type="button" class="btn small" id="nsXls">엑셀 내려받기</button>' : ''}</div>
       ${tabs.length ? `<div class="ns-ktabs">${tabs.map(([k, l]) => `<button type="button" class="${k === kind ? 'on' : ''}" data-nk="${k}">${l}<small>${nW(k === 'all' ? merged.length : all.filter((d) => d.k === k).length)}</small></button>`).join('')}</div>
       <div class="ns-dtool"><input type="search" id="nsQ" class="ns-search" placeholder="가맹점명 · 사업자번호${isAll || kind === 'maint' ? '' : ' · 단말기'}" value="${esc(q)}">
         <span class="ns-dsum">${isAll ? '가맹점' : ''} ${nW(list.length)}${isAll ? '곳' : '건'} · 합계 <b>${nW(sum)}원</b></span></div>
@@ -3073,7 +3088,7 @@ async function naverAdminView(el) {
   el.querySelectorAll('[data-nsag]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('[data-nsadj]')) return; st.nsAg = tr.dataset.nsag; st[`nsM_${st.nsAg}`] = M.month; render(); });
   el.querySelectorAll('[data-nsadj]').forEach((b) => b.onclick = () => {
     const r = rows.find((x) => x.agency_code === b.dataset.nsadj);
-    modal(`본사 조정 — ${r.name} (${r.agency_code}) ${M.month}`, `<p class="hint">장비값 할인 등 엑셀에 없는 금액을 더하거나 뺍니다. <b>+는 대리점이 더 받는 금액</b>입니다. 예: 장비 2만원 할인 3대 → 60000</p>
+    modal(`본사 조정: ${r.name} (${r.agency_code}) ${M.month}`, `<p class="hint">장비값 할인 등 엑셀에 없는 금액을 더하거나 뺍니다. <b>+는 대리점이 더 받는 금액</b>입니다. 예: 장비 2만원 할인 3대 → 60000</p>
       <label class="field">조정 금액(원, 공급가액)<input name="adj" type="number" step="1" value="${r.adj || 0}"></label>
       <label class="field">사유 (대리점에 보임)<input name="note" value="${esc(r.adj_note || '')}" placeholder="장비 2만원 할인 3대"></label>`, async (v) => {
       const { error: e } = await sb.from('naver_settle').update({ adj: Math.round(Number(v.adj) || 0), adj_note: String(v.note || '').trim() }).eq('month', M.month).eq('agency_code', r.agency_code);
@@ -3096,7 +3111,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=39e092f')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=c50f4af')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3122,7 +3137,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=39e092f')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=c50f4af')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3158,18 +3173,18 @@ async function naverAdminView(el) {
 
 async function libSearchView(el, lib) {
   const q = st.libQ;
-  el.innerHTML = `<div class="lib-head"><h2>🔍 "${esc(q)}" 검색 중…</h2></div>`;
+  el.innerHTML = `<div class="lib-head"><h2>"${esc(q)}" 검색 중…</h2></div>`;
   const idx = await loadLibIndex();
   const { terms, rows, partial } = libFind(lib, idx, q);
   const syn = terms.filter((t) => t.syn.length).map((t) => `${esc(t.w)} → ${t.syn.slice(0, 4).map(esc).join(', ')}`);
-  el.innerHTML = `<div class="lib-head"><h2>🔍 "${esc(q)}" 검색 결과 ${rows.length}건</h2>
+  el.innerHTML = `<div class="lib-head"><h2>"${esc(q)}" 검색 결과 ${rows.length}건</h2>
       <p class="muted">제목·설명·본문·첨부파일명과 첨부 PDF·이미지 안의 글자까지 찾았습니다. 띄어쓰기는 무시합니다.${syn.length ? `<br>같은 뜻으로도 찾음: ${syn.join(' / ')}` : ''}</p></div>
     ${partial ? '<div class="card lib-note">검색어가 모두 들어 있는 자료가 없어, 일부만 맞는 자료를 보여 드립니다.</div>' : ''}
     ${rows.length ? `<div class="lsr">${rows.map((r) => `<div class="card lsr-row">
-      <div class="lsr-h" data-goto-page="${r.p.id}"><span class="lsr-i">${esc(r.p.icon || '📄')}</span><div><div class="lsr-t">${r.p.featured ? '<span class="star">⭐</span>' : ''}${esc(r.p.title)}</div>
+      <div class="lsr-h" data-goto-page="${r.p.id}"><div><div class="lsr-t">${r.p.featured ? '<span class="star">★</span>' : ''}${esc(r.p.title)}</div>
         <div class="lsr-m">${esc(catPath(lib.cats, r.p.category_id).map((c) => c.name).join(' › '))}${r.p.summary ? ` · ${esc(r.p.summary)}` : ''}</div></div></div>
       ${r.spots.map((x) => `<button type="button" class="lsr-spot" data-pv="${esc(x.path)}" data-name="${esc(x.name)}" data-pg="${x.page}">
-        <span class="lsr-f">📄 ${esc(x.name)}${x.multi ? ` · <b>${x.page}쪽</b>` : ''}</span><span class="lsr-s">${x.snip || '내용에서 찾음'}</span></button>`).join('')}
+        <span class="lsr-f">${esc(x.name)}${x.multi ? ` · <b>${x.page}쪽</b>` : ''}</span><span class="lsr-s">${x.snip || '내용에서 찾음'}</span></button>`).join('')}
       ${r.more ? `<div class="lsr-more muted">첨부 안에서 ${r.more}곳 더 찾음 — 페이지를 열어 확인하세요</div>` : ''}
     </div>`).join('')}</div>`
     : `<div class="card empty">검색 결과가 없습니다.<br><span class="muted">다른 말로 찾아보거나, 아래 제품별 모아 보기를 이용해 보세요.</span></div>${libProdChips(lib, null)}`}
@@ -3180,7 +3195,7 @@ async function libSearchView(el, lib) {
 
 async function viewLibEdit(main, lib) {
   const isNewP = st.libEdit.page === 'new';
-  let p = { title: '', icon: '📄', body: '', sort: 0, featured: false, category_id: st.libEdit.cat }, files = [];
+  let p = { title: '', icon: '', body: '', sort: 0, featured: false, category_id: st.libEdit.cat }, files = [];
   if (!isNewP) {
     const r = await sb.from('lib_pages').select('*').eq('id', st.libEdit.page).single(); if (r.error) throw r.error; p = r.data;
     files = (await sb.from('common_files').select('*').eq('page_id', p.id).order('id')).data || [];
@@ -3192,7 +3207,7 @@ async function viewLibEdit(main, lib) {
         <label class="field"><span>제목</span><input type="text" name="title" required maxlength="200" value="${esc(p.title)}"></label></div>
       <div class="row2"><label class="field"><span>분류</span><select name="category_id">${catOpts(null, 0)}</select></label>
         <label class="field"><span>순서 <small>(작을수록 위)</small></span><input type="text" name="sort" inputmode="numeric" value="${p.sort || ''}"></label></div>
-      <label class="check"><input type="checkbox" name="featured" ${p.featured ? 'checked' : ''}> ⭐ 추천 자료 (홈 '꼭 보세요'와 분류 맨 위에 표시)</label>
+      <label class="check"><input type="checkbox" name="featured" ${p.featured ? 'checked' : ''}> 추천 자료 (홈 '꼭 보세요'와 분류 맨 위에 표시)</label>
       <div class="field"><span>본문</span>${mdEditor('body', p.body, 18)}</div>
       ${files.length ? `<div class="field"><span>기존 첨부파일</span>${commonFilesHtml(files, true)}</div>` : ''}
       <label class="field"><span>첨부파일 추가 <small>(여러 개 가능, 파일당 50MB 이하 · 같은 이름이면 새 파일로 교체)</small></span><input type="file" name="files" multiple></label>
@@ -3206,7 +3221,7 @@ async function viewLibEdit(main, lib) {
     const newFiles = [...f.files.files];
     if (newFiles.some((x) => x.size > 50 * 1024 * 1024)) { btn.disabled = false; return toast('50MB를 넘는 파일이 있습니다.', true); }
     try {
-      const row = { title: f.title.value.trim(), icon: f.icon.value.trim() || '📄', body: f.body.value,
+      const row = { title: f.title.value.trim(), icon: f.icon.value.trim() || '', body: f.body.value,
                     category_id: Number(f.category_id.value), sort: parseInt(f.sort.value, 10) || 0, featured: f.featured.checked };
       let id = p.id;
       if (isNewP) {
@@ -3243,13 +3258,13 @@ async function viewSearch(main) {
   const total = (menuOn('notices') ? n.data.length : 0) + (menuOn('library') ? p.data.length : 0) + (menuOn('board') ? b.data.length : 0) + (menuOn('faq') ? fq.data.length : 0);
   const sec = (title, rows) => `<h3 class="section-title">${title} <span class="muted">${rows.length}</span></h3>
     <div class="card list">${rows.length ? rows.join('') : '<div class="empty small">결과 없음</div>'}</div>`;
-  main.innerHTML = `<div class="bar"><h2>🔍 "${esc(q)}" 검색 결과 ${total}건</h2></div>
+  main.innerHTML = `<div class="bar"><h2>"${esc(q)}" 검색 결과 ${total}건</h2></div>
     ${!menuOn('notices') ? '' : sec('공지사항', n.data.map((x) => `<div class="item" data-sn="${x.id}"><span class="badge ${pinActive(x) ? 'notice' : 'gray'}">공지</span>
       <div class="t">${esc(x.title)}</div><div class="right">${fmt(x.created_at).slice(0, 10)}</div></div>`))}
     ${!menuOn('faq') ? '' : sec('FAQ', fq.data.map((x) => `<div class="item" data-sf="${x.id}"><span class="badge question">FAQ</span>
       <div><div class="t">${esc(x.question)}</div><div class="meta">${esc(x.category)}</div></div><div class="right"></div></div>`))}
-    ${!menuOn('library') ? '' : sec('자료실', p.data.map((x) => `<div class="item" data-sp="${x.id}"><span class="badge file">${esc(x.icon)} 자료</span>
-      <div><div class="t">${esc(x.title)}</div>${x.spot ? `<div class="meta">📄 ${esc(x.spot.name)}${x.spot.multi ? ` ${x.spot.page}쪽` : ''}: ${x.spot.snip}</div>` : ''}</div><div class="right">${fmt(x.updated_at).slice(0, 10)}</div></div>`))}
+    ${!menuOn('library') ? '' : sec('자료실', p.data.map((x) => `<div class="item" data-sp="${x.id}"><span class="badge file">자료</span>
+      <div><div class="t">${esc(x.title)}</div>${x.spot ? `<div class="meta">${esc(x.spot.name)}${x.spot.multi ? ` ${x.spot.page}쪽` : ''}: ${x.spot.snip}</div>` : ''}</div><div class="right">${fmt(x.updated_at).slice(0, 10)}</div></div>`))}
     ${!menuOn('board') ? '' : sec(isAdmin() ? '대리점 게시판' : '1:1 문의', b.data.map((x) => `<div class="item" data-sb="${x.id}" data-ag="${esc(x.agency_code)}"><span class="badge ${x.kind}">${KIND[x.kind]}</span>
       <div><div class="t">${esc(x.title)}</div>${isAdmin() ? `<div class="meta">${esc(x.agency_code)} · ${esc(agencyName(x.agency_code))}</div>` : ''}</div>
       <div class="right">${fmt(x.last_activity).slice(0, 10)}</div></div>`))}`;
@@ -3324,7 +3339,7 @@ function policyHtml(P) {
   return `<div class="pol">
     <p class="pol-head"><span class="pol-period">${esc(P.period)}</span> ${esc(P.headline)}</p>
     ${policyCardsHtml(P)}
-    <section class="pol-calc"><h4>💰 우리 대리점 예상 수익 계산</h4>
+    <section class="pol-calc"><h4>우리 대리점 예상 수익 계산</h4>
       <div class="pol-in"><label>Npay connect 설치 가맹점 <input type="number" min="0" step="1" value="10" id="pcN"> 곳 <small class="muted">(가맹점마다 1대)</small></label>
         <label>네이버 이지QR 설치 <input type="number" min="0" step="1" value="50" id="pcM"> 곳</label></div>
       <div id="pcOut"></div></section>
@@ -3362,13 +3377,13 @@ function editPolicy(P0) {
       <label class="field"><span>큰 숫자</span><input data-k="big" value="${esc(c.big || '')}" placeholder="28.5만원"></label></div>
     <label class="field"><span>세부 내용 (한 줄에 하나 · 팝업에서 보임)</span><textarea data-k="lines" rows="3">${esc((c.lines || []).join('\n'))}</textarea></label>
     <label class="field"><span>'자세히' 누르면 열 자료실 페이지 제목 (비우면 없음)</span><input data-k="page" value="${esc(c.page || '')}"></label></fieldset>`;
-  modal('✏️ 정책 한눈에 편집', `<div class="pe">
-    <p class="hint">홈 '정책 한눈에' 카드, 로그인 정책 팝업, 수익 계산기에 쓰이는 내용입니다. 저장하면 바로 반영됩니다. 금액은 VAT 별도로 적어 주세요.</p>
+  modal('정책 요약 편집', `<div class="pe">
+    <p class="hint">홈 '정책 요약' 카드, 로그인 정책 팝업, 수익 계산기에 쓰이는 내용입니다. 저장하면 바로 반영됩니다. 금액은 VAT 별도로 적어 주세요.</p>
     <div class="pe-g2"><label class="field"><span>제목</span><input name="title" value="${esc(P.title || '')}" required></label>
       <label class="field"><span>기간</span><input name="period" value="${esc(P.period || '')}" placeholder="2026.11.01 ~ 12.31"></label></div>
     <label class="field"><span>한 줄 요약 (팝업 맨 위)</span><input name="headline" value="${esc(P.headline || '')}"></label>
     <h4 class="pe-h">카드 <small class="muted">(홈에는 2×2로 보이니 4개를 권장)</small></h4>
-    <div class="pe-ordbox"><div class="pe-ordh">↕ 순서 바꾸기 <small class="muted">☰를 잡고 끌어 놓으세요 · 위에서부터 홈 왼쪽 위 → 오른쪽 위 → 왼쪽 아래 → 오른쪽 아래</small></div><ol id="peOrder" class="pe-order"></ol></div>
+    <div class="pe-ordbox"><div class="pe-ordh">순서 바꾸기 <small class="muted">☰를 잡고 끌어 놓으세요 · 위에서부터 홈 왼쪽 위 → 오른쪽 위 → 왼쪽 아래 → 오른쪽 아래</small></div><ol id="peOrder" class="pe-order"></ol></div>
     <div id="peCards">${(P.cards || []).map(cardHtml).join('')}</div>
     <button type="button" class="btn small" id="peAdd">＋ 카드 추가</button>
     <h4 class="pe-h">수익 계산기 숫자 <small class="muted">(단위: 만원)</small></h4>
@@ -3437,7 +3452,7 @@ function editPolicy(P0) {
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 function showPolicy(P, auto = false) {
   try { sessionStorage.setItem('policy_shown_' + P.version, '1'); } catch { /* 저장 불가 환경 */ }
-  modal(`📣 ${P.title}`, `<div id="polBox">${policyHtml(P)}</div>`, async () => {}, '확인했어요', true);
+  modal(`${P.title}`, `<div id="polBox">${policyHtml(P)}</div>`, async () => {}, '확인했어요', true);
   const box = document.querySelector('#polBox'); if (box) bindPolicy(box, P);
   if (auto) {
     const btns = box?.closest('.modal')?.querySelector('.modal-btns');
@@ -3513,14 +3528,14 @@ function myRankCard(r) {
   const mode = ['m', 'd'].includes(st.rkMode) ? st.rkMode : 't', P = mode === 'm' ? r.pm : mode === 'd' ? (r.pd || null) : r.pt;
   const medal = (k) => (k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : `${k}위`);
   const d = String(r.base_date).slice(5).replace('-', '.');
-  if (!P) return mode === 'd' ? `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+  if (!P) return mode === 'd' ? `<div class="card rk"><div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <p class="rk-empty">일간 순위는 다음 갱신부터 보입니다.</p></div>` : '';
-  if (mode === 'd' && !P.v) return `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+  if (mode === 'd' && !P.v) return `<div class="card rk"><div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="rk-me"><div class="rk-big">-</div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div><div class="rk-sub">${esc(d)} 설치 <b>0대</b></div>
     <div class="rk-sub2">이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대</div>
-    <div class="rk-next">🎯 1대만 설치해도 일간 순위에 올라갑니다</div></div></div></div>`;
+    <div class="rk-next">1대만 설치해도 일간 순위에 올라갑니다</div></div></div></div>`;
   let html = '', last = -1;
   const idx = (P.ranks || []).filter((x) => P.i <= 3 ? x.i <= 4 : x.i <= 2 || Math.abs(x.i - P.i) <= 1);
   for (const x of idx) {
@@ -3532,15 +3547,15 @@ function myRankCard(r) {
   const top = Math.max(1, Math.ceil(P.rank / P.n * 100));
   const mv = r.prev && mode === 't' ? r.prev.rank - P.rank : null;
   return `<div class="card rk">
-    <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+    <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="rk-me"><div class="rk-big">${P.rank}<small>위</small></div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div>
       <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${P.v.toLocaleString()}대</b> · ${mode === 'd' ? '' : `상위 ${top}% · `}전체 ${P.n.toLocaleString()}곳</div>
       <div class="rk-sub2">${mode === 't' ? `이번 달 +${r.m.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : mode === 'm' ? `누적 ${r.t.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : `이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대`}
         ${mv ? ` · 한 달 전보다 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}계단</b>` : ''}</div>
-      ${P.gap ? `<div class="rk-next">🎯 한 계단 위까지 <b>${P.gap.toLocaleString()}대</b></div>` : '<div class="rk-next">👑 1위입니다!</div>'}</div></div>
+      ${P.gap ? `<div class="rk-next">한 계단 위까지 <b>${P.gap.toLocaleString()}대</b></div>` : '<div class="rk-next">1위입니다!</div>'}</div></div>
     <ol class="rk-list">${html}</ol>
-    <div class="rk-foot"><span>🔒 다른 대리점 이름·수량은 공개되지 않습니다</span></div></div>`;
+    <div class="rk-foot"><span>다른 대리점 이름·수량은 공개되지 않습니다</span></div></div>`;
 }
 function rankMapDialog(done) {
   const rows = (rankSnap?.rows || []).filter((r) => !rkTest(r.n)).sort((a, b) => b.t - a.t);
@@ -3549,12 +3564,12 @@ function rankMapDialog(done) {
   const dirList = [...agDir].sort((a, b) => Number(a[0]) - Number(b[0]));
   const st0 = (r) => { const c = byName.get(r.n); return dupN.get(r.n) > 1 ? 'dup' : !c ? 'none' : rankAuto.has(c) ? 'auto' : 'ok'; };
   const cnt = { all: rows.length, none: 0, auto: 0, dup: 0, ok: 0 }; rows.forEach((r) => cnt[st0(r)]++);
-  const lbl = { none: '❌ 미매칭', auto: '🟡 추정', dup: '⚠ 같은 이름 여러 곳', ok: '✅ 매칭' };
+  const lbl = { none: '미매칭', auto: '추정', dup: '⚠ 같은 이름 여러 곳', ok: '매칭' };
   let filter = cnt.none ? 'none' : 'all';
-  const w = modal('🏆 순위표 대리점 ↔ 대리점코드 매핑', `
-    <p class="hint">설치현황 메일의 <b>전체 ${rows.length}곳</b>을 전사 대리점 코드표(${agDir.size}곳)와 맞춥니다. 코드칸에 코드나 이름을 입력하면 목록에서 고를 수 있습니다. 🟡 추정은 이름이 비슷해서 자동으로 맞춘 것이니 확인 후 저장하세요.</p>
+  const w = modal('순위표 대리점 대리점코드 매핑', `
+    <p class="hint">설치현황 메일의 <b>전체 ${rows.length}곳</b>을 전사 대리점 코드표(${agDir.size}곳)와 맞춥니다. 코드칸에 코드나 이름을 입력하면 목록에서 고를 수 있습니다. 추정은 이름이 비슷해서 자동으로 맞춘 것이니 확인 후 저장하세요.</p>
     <div class="rkm-tabs">${['none', 'auto', 'dup', 'ok', 'all'].map((k) => `<button type="button" data-rkf="${k}">${k === 'all' ? '전체' : lbl[k]} <em>${cnt[k]}</em></button>`).join('')}</div>
-    <input type="search" class="rk-q" id="rkmQ" placeholder="🔍 순위표 이름·코드 찾기">
+    <input type="search" class="rk-q" id="rkmQ" placeholder="순위표 이름·코드 찾기">
     <datalist id="rkmDir">${dirList.map(([c, nm]) => `<option value="${esc(c)} ${esc(nm)}"></option>`).join('')}</datalist>
     <div class="rkm-list" id="rkmList">${rows.map((r, i) => { const c = byName.get(r.n) || '', s0 = st0(r);
       return `<div class="rkm-row s-${s0}" data-s="${s0}" data-i="${i}" data-q="${esc(rkNorm(r.n) + ' ' + c)}"><span class="rkm-ag"><b>${esc(r.n)}</b><small>누적 ${r.t.toLocaleString()}대${dupN.get(r.n) > 1 ? ' · 같은 이름 ' + dupN.get(r.n) + '곳 (구분 불가)' : ''}</small></span>
@@ -3588,7 +3603,7 @@ function rankMapDialog(done) {
 // 내가 관리하는 대리점 코드: 총관리자는 '총관리자 직접'(담당자 미지정)+본인 지정, 본사 담당자는 본인 지정
 const myManagedCodes = () => new Set(agencies.filter((a) => (isSuper() ? (!a.manager_id || a.manager_id === me.id) : a.manager_id === me.id)).map((a) => a.code));
 function rankCard(snap) {
-  if (!snap) return `<div class="card rk"><div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3></div>
+  if (!snap) return `<div class="card rk"><div class="rk-head"><h3>네이버 커넥트 설치 순위</h3></div>
     <p class="rk-empty">아직 순위 데이터가 없습니다.</p>${isSuper() ? '<button class="btn small" data-rkpaste>설치 현황 붙여넣기</button>' : ''}</div>`;
   const mode = st.rkMode || 't', view = st.rkView || 'hq';
   const list = rkRank(snap.rows, mode);
@@ -3627,24 +3642,24 @@ function rankCard(snap) {
     const rowsHq = (q ? list.filter(hit) : mode === 'd' ? list.filter((r) => r.v > 0).slice(0, st.rkAll ? 1e4 : 10) : st.rkAll ? list : list.slice(0, 6)).map((r) => { const c = codeOf.get(rkNorm(r.n));
       return `<li class="${portal.has(c) ? 'ours' : ''}"><span class="rk-r">${medal(r.rank)}</span><span class="rk-nm">${esc(r.n)}</span>${c ? `<em class="rk-code${portal.has(c) ? '' : ' dim'}" title="${esc((codesOf.get(rkNorm(r.n)) || [c]).map((x) => agDir.get(x) || x).join(' + '))}">${esc((codesOf.get(rkNorm(r.n)) || [c]).join('·'))}</em>` : '<em class="rk-code none" title="코드 매핑 필요">?</em>'}<b>${r.v.toLocaleString()}</b></li>`; }).join('');
     return `<div class="card rk">
-      <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준 · ${n.toLocaleString()}곳</span></div>
+      <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준 · ${n.toLocaleString()}곳</span></div>
       <div class="rk-ctl">${modeSeg}${viewSeg}</div>
-      <input type="search" class="rk-q" placeholder="🔍 대리점명·코드 찾기" value="${esc(st.rkQ || '')}">
+      <input type="search" class="rk-q" placeholder="대리점명·코드 찾기" value="${esc(st.rkQ || '')}">
       <p class="rk-ours">${mode === 'd' ? `${esc(d)} 하루 설치 <b>${list.reduce((a, r) => a + r.v, 0).toLocaleString()}대</b> · 설치한 대리점 <b>${dayN}곳</b>${ours.filter((r) => r.v > 0).length ? ` · 내 담당 <b>${ours.filter((r) => r.v > 0).length}곳</b>` : ''}` : `내 담당 대리점 <b>${ours.length}곳</b>${ours[0] ? ` · 최고 <b>${ours[0].rank}위</b> ${esc(ours[0].n)}` : ''}`} <span class="muted">(음영 = 내 담당)</span></p>
       <ol class="rk-list hq${st.rkAll || q ? ' all' : ''}">${rowsHq || '<li class="rk-gap">찾는 대리점이 없습니다</li>'}</ol>
       <div class="rk-foot"><button type="button" class="link" data-rkall>${st.rkAll ? '접기' : mode === 'd' ? `설치한 ${dayN}곳 모두 보기` : `전체 ${n.toLocaleString()}곳 보기`}</button>${isSuper() ? `<button type="button" class="link" data-rkmap>코드 매핑 ${list.filter((r) => codeOf.has(rkNorm(r.n))).length}/${n}곳</button><button type="button" class="link" data-rkpaste>갱신</button>` : ''}</div></div>`;
   }
   return `<div class="card rk">
-    <div class="rk-head"><h3>🏆 네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
+    <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl">${modeSeg}${viewSeg}</div>
-    <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">👁 대리점 <select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select></label></div>
+    <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">대리점 <select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select></label></div>
     ${me ? `<div class="rk-me"><div class="rk-big">${me.rank}<small>위</small></div><div><div class="rk-who">${esc(ag?.name || me.n)}</div>
       <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${me.v.toLocaleString()}대</b>${mode === 'd' && !me.v ? ' · 설치 없음' : ` · 상위 ${top}%`} · 전체 ${n.toLocaleString()}곳</div>
       <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div>
-      ${(() => { const up = list.filter((x) => x.v > me.v).map((x) => x.v); return up.length ? `<div class="rk-next">🎯 한 계단 위까지 <b>${(Math.min(...up) - me.v).toLocaleString()}대</b></div>` : '<div class="rk-next">👑 1위입니다!</div>'; })()}</div></div>`
+      ${(() => { const up = list.filter((x) => x.v > me.v).map((x) => x.v); return up.length ? `<div class="rk-next">한 계단 위까지 <b>${(Math.min(...up) - me.v).toLocaleString()}대</b></div>` : '<div class="rk-next">1위입니다!</div>'; })()}</div></div>`
       : `<p class="rk-empty">설치 현황에서 '${esc(ag?.name || '')}'을(를) 찾지 못했습니다. 대리점명이 다르게 적혀 있을 수 있습니다.</p>`}
     <ol class="rk-list">${html}</ol>
-    <div class="rk-foot"><span>🔒 대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
+    <div class="rk-foot"><span>대리점에게는 본인 순위만 보임 (이름은 가림)</span>${isSuper() ? '<button type="button" class="link" data-rkpaste>갱신</button>' : ''}</div></div>`;
 }
 // 검색창은 그대로 두고 결과 부분만 바꿔 끼움 — 한글 입력(조합) 중에 입력칸을 다시 그리면 글자가 깨져 검색이 안 됨
 // 한글 입력 안전 검색: 글자를 조합하는 동안에는 화면을 건드리지 않고, 한 글자가 완성될 때마다 검색
@@ -3677,7 +3692,7 @@ function bindRank(root) {
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
   box.querySelectorAll('[data-rkmode]').forEach((b) => b.onclick = () => { st.rkMode = b.dataset.rkmode; box.innerHTML = myRankCard(myRank); bindRank(root); });
   box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
-  box.querySelectorAll('[data-rkpaste]').forEach((b) => b.onclick = () => modal('🏆 커넥트 설치 현황 갱신',
+  box.querySelectorAll('[data-rkpaste]').forEach((b) => b.onclick = () => modal('커넥트 설치 현황 갱신',
     `<p class="hint">매일 받는 <b>[KICC] 밴대리점 설치현황</b> 메일 내용을 처음부터 끝까지 복사해 그대로 붙여넣으세요. '누적설치 전체' 표를 읽어 기준일별로 저장합니다(같은 날짜는 덮어씀).</p>
      <label class="field"><textarea name="raw" rows="10" required placeholder="[KICC] 밴대리점 설치현황 2026-11-27 …"></textarea></label>`,
     async (v) => {
@@ -3731,7 +3746,7 @@ async function viewHome(main, { pendingCnt }) {
   pins.data = pins.data.filter(pinActive).slice(0, 3);
   const ownerPending = (mmR.data || []).filter((m) => m.status === 'pending').length;
   const topFaq = faqR.data, feat = featR.data, nvNews = nvR.data || [];
-  const catName = (id) => { const c = cats.data.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : ''; };
+  const catName = (id) => { const c = cats.data.find((x) => x.id === id); return c ? c.name : ''; };
   const tops = cats.data.filter((c) => !c.parent_id);
   const now = new Date(); const wd = '일월화수목금토'[now.getDay()];
   const who = admin ? `${esc(me.contact_name || '본사')}님` : `${esc(agencyName(me.agency_code))} ${esc(me.contact_name || '')}님`;
@@ -3744,20 +3759,20 @@ async function viewHome(main, { pendingCnt }) {
   const feed = [
     ...(menuOn('notices') ? recent.data.filter((n) => within(n.created_at, 21)).map((n) => ({ k: 'n:' + n.id, type: 'notice', label: pinActive(n) ? '중요 공지' : '공지', title: n.title, sub: '', when: n.created_at, attr: `data-notice="${n.id}"` })) : []),
     ...(menuOn('library') ? pages.data.filter((p) => within(p.updated_at, 21)).map((p) => ({ k: 'p:' + p.id + ':' + p.updated_at.slice(0, 10), type: 'page', label: within(p.created_at, 21) ? '새 자료' : '자료 수정', title: p.title, sub: catName(p.category_id), when: p.updated_at, attr: `data-page="${p.id}"` })) : []),
-    ...(nvNews || []).filter((r) => r.kind === 'update' ? within(r.released, 30) : r.auto && within(r.created_at, 30)).map((r) => ({ k: 'v:' + r.id, type: 'naver', label: r.kind === 'update' ? `커넥트 v${r.version}` : '네이버 공지', title: r.kind === 'update' ? `Npay connect ${r.version} 업데이트 — ${plain(r.body, 40)}` : r.title, sub: '네이버 커넥트', when: r.released || r.created_at, attr: 'data-naver="1"' })),
+    ...(nvNews || []).filter((r) => r.kind === 'update' ? within(r.released, 30) : r.auto && within(r.created_at, 30)).map((r) => ({ k: 'v:' + r.id, type: 'naver', label: r.kind === 'update' ? `커넥트 v${r.version}` : '네이버 공지', title: r.kind === 'update' ? `Npay connect ${r.version} 업데이트: ${plain(r.body, 40)}` : r.title, sub: '네이버 커넥트', when: r.released || r.created_at, attr: 'data-naver="1"' })),
   ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
   const unseen = feed.filter((f) => !seen.has(f.k));
   const feedShow = [...unseen, ...feed.filter((f) => seen.has(f.k))].slice(0, 6);
-  const feedHtml = !feed.length ? '' : `<section class="h-sec h-feed"><div class="h-box-head"><h3>🔔 새 소식 ${unseen.length ? `<span class="h-unseen">안 본 소식 ${unseen.length}</span>` : '<span class="h-allseen">모두 확인했어요</span>'}</h3>
+  const feedHtml = !feed.length ? '' : `<section class="h-sec h-feed"><div class="h-box-head"><h3>새 소식 ${unseen.length ? `<span class="h-unseen">안 본 소식 ${unseen.length}</span>` : '<span class="h-allseen">모두 확인했어요</span>'}</h3>
       ${unseen.length ? '<button class="link" data-seenall>모두 읽음으로</button>' : ''}</div>
     <div class="h-feed-list">${feedShow.map((f) => `<button type="button" class="h-fi ${f.type} ${seen.has(f.k) ? 'seen' : ''}" ${f.attr} data-seen="${esc(f.k)}">
         <span class="h-fi-tag">${f.type === 'naver' ? '<i>N</i>' : ''}${esc(f.label)}</span>
         <span class="h-fi-t">${esc(f.title)}</span>
         <span class="h-fi-m">${f.sub ? esc(f.sub) + ' · ' : ''}${ago(f.when)}</span>
         <span class="h-fi-go">${seen.has(f.k) ? '' : '<span class="h-fi-dot"></span>'}›</span></button>`).join('')}</div></section>`;
-  const featHtml = !(feat?.length && menuOn('library')) ? '' : `<section class="h-sec h-must"><div class="h-box-head"><h3>⭐ 꼭 보세요 <small class="muted">본사가 고른 필수 자료</small></h3><button class="link" data-go="library">자료실 전체 ›</button></div>
+  const featHtml = !(feat?.length && menuOn('library')) ? '' : `<section class="h-sec h-must"><div class="h-box-head"><h3>꼭 보세요 <small class="muted">본사가 고른 필수 자료</small></h3><button class="link" data-go="library">자료실 전체 ›</button></div>
     <div class="h-must-grid">${feat.map((p) => `<button type="button" class="h-mc" data-page="${p.id}" data-seen="p:${p.id}:${String(p.updated_at).slice(0, 10)}">
-        <span class="h-mc-top"><span class="h-mc-ic">${esc(p.icon || '📄')}</span><span class="h-mc-cat">${esc(catName(p.category_id))}</span>${daysAgo(p.updated_at) < 7 ? '<span class="new">NEW</span>' : ''}</span>
+        <span class="h-mc-top"><span class="h-mc-cat">${esc(catName(p.category_id))}</span>${daysAgo(p.updated_at) < 7 ? '<span class="new">NEW</span>' : ''}</span>
         <span class="h-mc-t">${esc(p.title)}</span>
         <span class="h-mc-s">${esc(p.summary || plain(p.body, 70)) || '&nbsp;'}</span>
         <span class="h-mc-go">자세히 보기 →</span></button>`).join('')}</div></section>`;
@@ -3773,31 +3788,31 @@ async function viewHome(main, { pendingCnt }) {
   } else {
     const reads = await readMap(mine.data.map((p) => p.id));
     const unread = mine.data.filter((p) => !reads.mine[p.id] || new Date(reads.mine[p.id]) < new Date(p.last_activity));
-    side = !menuOn('board') ? '' : `<div class="card h-box"><div class="h-box-head"><h3>💬 1:1 문의</h3><button class="link" data-go="board">전체 보기 ›</button></div>
+    side = !menuOn('board') ? '' : `<div class="card h-box"><div class="h-box-head"><h3>1:1 문의</h3><button class="link" data-go="board">전체 보기 ›</button></div>
       ${mine.data.length ? mine.data.map((p) => `<div class="h-row" data-post="${p.id}"><span class="badge ${p.kind}">${KIND[p.kind]}</span>
         <span class="h-t">${unread.includes(p) ? '<span class="dot"></span>' : ''}${esc(p.title)}</span><span class="h-d">${ago(p.last_activity)}</span></div>`).join('')
         : '<div class="h-empty">담당자와 주고받은 글이 여기에 표시됩니다.</div>'}
-      <button class="btn block-sm" data-ask style="margin-top:10px">✏️ 담당자에게 문의하기</button></div>`;
+      <button class="btn block-sm" data-ask style="margin-top:10px">담당자에게 문의하기</button></div>`;
   }
 
   main.innerHTML = `
     <section class="h-hero"><div><div class="h-date">${now.getMonth() + 1}월 ${now.getDate()}일 (${wd})</div>
-      <h2>안녕하세요, ${who}</h2><p>${admin ? '오늘 대리점에 전할 소식과 자료를 확인하세요.' : '새 소식과 자료를 한눈에 확인하세요.'}</p></div>
+      <h2>안녕하세요, ${who}</h2><p>${admin ? '오늘 대리점에 전할 소식과 자료를 확인하세요.' : '새 소식과 자료를 확인하세요.'}</p></div>
       ${isSuper() ? '<div class="h-hero-btns"><button class="btn primary" data-new="notice">＋ 공지 작성</button><button class="btn" data-new="page">＋ 자료 등록</button></div>' : ''}
     </section>
 
     ${P || rkOn ? `<div class="h-polrow${rkOn ? ' two' : ''}">
-    ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>📣 ${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
-      <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>✏️ 편집</button>' : ''}<button class="link" data-polopen>💰 수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
+    ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
+      <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>편집</button>' : ''}<button class="link" data-polopen>수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
     ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isAdmin() ? rankCard(rankSnap) : myRankCard(myRank)}</section>` : ''}</div>` : ''}
 
-    ${isOwner() && ownerPending && menuOn('myagency') ? `<button class="h-alert" data-go="myagency"><span class="t">👥 직원 가입 신청 <b>${ownerPending}건</b>이 승인을 기다리고 있습니다</span><span class="go">확인하기 ›</span></button>` : ''}
+    ${isOwner() && ownerPending && menuOn('myagency') ? `<button class="h-alert" data-go="myagency"><span class="t">직원 가입 신청 <b>${ownerPending}건</b>이 승인을 기다리고 있습니다</span><span class="go">확인하기 ›</span></button>` : ''}
     ${pins.data.length && menuOn('notices') ? `<section class="h-pins">${pins.data.map((n) => `<article class="h-pin" data-notice="${n.id}">
-      <span class="h-pin-tag">📌 중요 공지</span><h3>${esc(n.title)}${isNew(n.created_at) ? ' <span class="new">N</span>' : ''}</h3>
+      <span class="h-pin-tag">중요 공지</span><h3>${esc(n.title)}${isNew(n.created_at) ? ' <span class="new">N</span>' : ''}</h3>
       <p>${esc(plain(n.body, 110)) || '&nbsp;'}</p><span class="h-pin-more">자세히 보기 ›</span></article>`).join('')}</section>` : ''}
 
     <div class="h-grid${menuOn('notices') && side ? '' : ' one'}">
-      ${!menuOn('notices') ? '' : `<div class="card h-box"><div class="h-box-head"><h3>📢 최근 공지</h3><button class="link" data-go="notices">전체 보기 ›</button></div>
+      ${!menuOn('notices') ? '' : `<div class="card h-box"><div class="h-box-head"><h3>최근 공지</h3><button class="link" data-go="notices">전체 보기 ›</button></div>
         ${recent.data.length ? recent.data.map((n) => `<div class="h-row" data-notice="${n.id}">
           ${pinActive(n) ? '<span class="badge notice">중요</span>' : '<span class="badge gray">공지</span>'}
           <span class="h-t">${esc(n.title)}${isNew(n.created_at) ? ' <span class="new">N</span>' : ''}</span><span class="h-d">${ago(n.created_at)}</span></div>`).join('')
@@ -3807,12 +3822,12 @@ async function viewHome(main, { pendingCnt }) {
 
     ${featHtml}
 
-    ${topFaq?.length && menuOn('faq') ? `<section class="h-sec"><div class="h-box-head"><h3>❓ 자주 묻는 질문</h3><button class="link" data-go="faq">FAQ 전체 ›</button></div>
+    ${topFaq?.length && menuOn('faq') ? `<section class="h-sec"><div class="h-box-head"><h3>자주 묻는 질문</h3><button class="link" data-go="faq">FAQ 전체 ›</button></div>
       <div class="card h-faq">${topFaq.map((f) => `<button class="h-faq-q" data-faq="${f.id}"><span class="qmark sm">Q</span><span>${esc(f.question)}</span><span class="h-faq-c">${esc(f.category)}</span></button>`).join('')}</div></section>` : ''}
 
     ${feedHtml}
 
-    ${!menuOn('library') ? '' : `<section class="h-sec"><div class="h-box-head"><h3>📚 자료실 바로가기</h3></div>
+    ${!menuOn('library') ? '' : `<section class="h-sec"><div class="h-box-head"><h3>자료실 바로가기</h3></div>
       <div class="h-cats">${tops.map((c, i) => `<button class="h-cat" data-cat="${c.id}">${numBadge(i + 1)}${esc(c.name)}</button>`).join('')}</div></section>`}`;
 
   const go = (patch) => { resetView(); Object.assign(st, { q: '', filter: 'all', libCat: null, libPage: null, libQ: '' }, patch); window.scrollTo(0, 0); render(); };
@@ -3886,7 +3901,7 @@ async function viewFaq(main) {
       <div class="faq-item ${st.faqOpen === f.id ? 'open' : ''}" data-fid="${f.id}">
         <button type="button" class="faq-q" aria-expanded="${st.faqOpen === f.id}">
           <span class="qmark">Q</span>
-          <span class="faq-qt"><span class="faq-cat">${esc(f.category)}</span>${f.featured ? '<span class="faq-star">⭐</span>' : ''}${hl(f.question, q)}</span>
+          <span class="faq-qt"><span class="faq-cat">${esc(f.category)}</span>${f.featured ? '<span class="faq-star"></span>' : ''}${hl(f.question, q)}</span>
           <span class="chev" aria-hidden="true"></span>
         </button>
         <div class="faq-a">${st.faqOpen === f.id ? faqAnswerHtml(f, q) : ''}</div>
@@ -3949,7 +3964,7 @@ function faqDialog(f = {}, fromPost = false) {
       <label class="field"><span>순서 <small>(작을수록 위)</small></span><input type="text" name="sort" inputmode="numeric" value="${f.sort ?? ''}"></label></div>
     <label class="field"><span>질문</span><input type="text" name="question" required maxlength="200" value="${esc(f.question || '')}"></label>
     <div class="field"><span>답변</span>${mdEditor('answer', f.answer || '', 9)}</div>
-    <label class="check"><input type="checkbox" name="featured" ${f.featured ? 'checked' : ''}> ⭐ 많이 찾는 질문으로 고정 (FAQ·홈 상단)</label>`,
+    <label class="check"><input type="checkbox" name="featured" ${f.featured ? 'checked' : ''}> 많이 찾는 질문으로 고정 (FAQ·홈 상단)</label>`,
   async (v, form) => {
     const row = { category: v.category.trim() || '기타', question: v.question.trim(), answer: form.answer.value,
                   sort: parseInt(v.sort, 10) || 0, featured: form.featured.checked };
@@ -3979,7 +3994,7 @@ function bindFaqSuggest(root) {
       const scored = faqs.map((f) => ({ f, s: words.filter((w) => f.question.includes(w)).length })).filter((x) => x.s).sort((a, b) => b.s - a.s).slice(0, 3);
       if (!scored.length) { box.hidden = true; return; }
       box.hidden = false;
-      box.innerHTML = `<b>💡 먼저 확인해 보세요</b>${scored.map(({ f }) => `<button type="button" data-sf="${f.id}"><span class="qmark sm">Q</span>${esc(f.question)}</button>`).join('')}`;
+      box.innerHTML = `<b>먼저 확인해 보세요</b>${scored.map(({ f }) => `<button type="button" data-sf="${f.id}"><span class="qmark sm">Q</span>${esc(f.question)}</button>`).join('')}`;
       box.querySelectorAll('[data-sf]').forEach((b) => b.onclick = () => {
         if (!confirm('작성 중인 문의는 저장되지 않습니다. FAQ로 이동할까요?')) return;
         resetView(); Object.assign(st, { tab: 'faq', faqCat: '전체', faqQ: '', faqOpen: Number(b.dataset.sf) }); render();
@@ -4005,7 +4020,7 @@ async function viewMyAgency(main) {
     <td class="sub">${fmt(m.created_at).slice(0, 10)}</td><td style="text-align:right;white-space:nowrap">${actions}</td></tr>`;
 
   main.innerHTML = `
-    <div class="bar"><h2>👥 직원 관리</h2></div>
+    <div class="bar"><h2>직원 관리</h2></div>
     <section class="ma-head card">
       <div><div class="ma-name">${esc(name)}</div><div class="ma-code">대리점 코드 <b>${esc(code)}</b></div></div>
       <div class="ma-stats"><div><b>${active.length}</b><span>이용 중</span></div><div><b>${pending.length}</b><span>승인 대기</span></div></div>
@@ -4014,7 +4029,7 @@ async function viewMyAgency(main) {
     <section class="h-sec">
       <div class="h-box-head"><h3>직원 초대</h3></div>
       <div class="card ma-invite"><p>직원이 사이트에서 <b>가입 신청 → 구분 '직원' → 대리점 코드 ${esc(code)}</b>를 입력하면 아래 '승인 대기'에 나타납니다.</p>
-        <button class="btn" id="copyInv">📋 직원 가입 안내 문구 복사</button></div>
+        <button class="btn" id="copyInv">직원 가입 안내 문구 복사</button></div>
     </section>
 
     <section class="h-sec"><div class="h-box-head"><h3>승인 대기 ${pending.length ? `<span class="cnt-inline">${pending.length}</span>` : ''}</h3></div>
@@ -4176,7 +4191,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=39e092f'), import('./docfill.js?v=39e092f'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=c50f4af'), import('./docfill.js?v=c50f4af'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4244,7 +4259,7 @@ function sealSteps(info) {
     { k: 'f_secp', t: '개인정보보호(보안) 서약서 (개인용)', n: staff.length || 1, s: ['각 장 하단 <b>서약인 (인)</b>에 본인이 서명 또는 날인'] },
     ...(corp && info.use_seal ? [{ k: 'f_seal', t: '사용인감계', n: 1, s: ['<b>사용인감</b> 네모 칸에 앞으로 쓸 도장', '하단 <b>대표이사 (인)</b>에 법인인감'] }] : []),
     ...(corp ? [{ k: 'f_guar', t: '연대보증승락서', n: 1, s: ['하단 <b>연대보증인 이름 (인)</b>에 대표자 <b>개인 인감</b> (인감증명서와 같은 도장)'] }] : []),
-    { k: 'notice', t: '가맹점모집인 등록신청인 고지사항', n: 1, s: ['7개 문항을 <b>자필</b>로 예/아니오에 ☑', '하단 <b>신청인 서명 및 날인</b>'] },
+    { k: 'notice', t: '가맹점모집인 등록신청인 고지사항', n: 1, s: ['7개 문항을 <b>자필</b>로 예/아니오에 ', '하단 <b>신청인 서명 및 날인</b>'] },
   ];
   return L;
 }
@@ -4276,7 +4291,7 @@ function printGuide(html, info) {
     @page{size:A4;margin:14mm}body{font-family:'Malgun Gothic',sans-serif;font-size:11.5px;color:#000}h1{font-size:18px;text-align:center;margin:0 0 10px}
     table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}td.c{text-align:center;white-space:nowrap}
     ul{margin:0;padding-left:16px}.sg-key{display:flex;gap:14px;margin-bottom:8px;font-size:11px}.hint{font-size:11px;margin-top:8px}.tool{text-align:center;margin:8px}@media print{.tool{display:none}}</style></head>
-    <body><div class="tool"><button onclick="print()">🖨 인쇄</button></div><h1>날인 가이드 — ${esc(info.agency || '')}</h1>${html}</body></html>`);
+    <body><div class="tool"><button onclick="print()">인쇄</button></div><h1>날인 가이드 — ${esc(info.agency || '')}</h1>${html}</body></html>`);
   w.document.close();
 }
 // 애니메이션 날인 가이드: 실제로 만들어질 PDF 쪽 위에 도장이 찍히는 모습을 단계별로 보여준다
@@ -4327,7 +4342,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=39e092f')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c50f4af')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4339,7 +4354,7 @@ function guideThenDownload(info, app, which) {
           }); return out; })()}</ol>
         <div class="ag-main"><div class="ag-stage" id="agStage"></div><div class="ag-cap" id="agCap"></div>
         <div class="ag-nav"><button type="button" class="btn small" id="agPrev">← 이전</button><span id="agPos"></span><button type="button" class="btn small" id="agNext">다음 →</button></div>
-        <div class="ag-nav2"><button type="button" class="btn small" id="agPrint">🖨 글로 된 가이드 인쇄</button></div></div></div>`;
+        <div class="ag-nav2"><button type="button" class="btn small" id="agPrint">글로 된 가이드 인쇄</button></div></div></div>`;
       const W = Math.max(220, Math.min(330, (root.querySelector('.ag-main').clientWidth || 330) - 10));
       const pageCanvas = async (n, w) => { const c = document.createElement('canvas'); const sz = await V.renderPdfPage(doc, n, c, w); return { c, sz }; };
       let cur = 0, token = 0;
@@ -4470,7 +4485,7 @@ function printMailList(info, app, received = null) {
   if (!w) return toast('팝업이 차단됐습니다. 브라우저에서 팝업을 허용해 주세요.', true);
   let n = 0;
   const rows = items.map((x) => x.group ? `<tr class="g"><td colspan="5">${esc(x.group)}</td></tr>`
-    : `<tr><td class="c">${++n}</td><td>${esc(x.t)}${x.s ? ' <small>개인정보</small>' : ''}</td><td class="c">${x.n}</td><td>${esc(x.note)}</td><td class="c">${received ? (received[x.k] ? '✔' : '') : '☐'}</td></tr>`).join('');
+    : `<tr><td class="c">${++n}</td><td>${esc(x.t)}${x.s ? ' <small>개인정보</small>' : ''}</td><td class="c">${x.n}</td><td>${esc(x.note)}</td><td class="c">${received ? (received[x.k] ? '✔' : '') : ''}</td></tr>`).join('');
   w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>원본 서류 발송 목록</title>
     <style>@page{size:A4;margin:15mm}body{font-family:'Malgun Gothic',sans-serif;color:#000;margin:0;font-size:12.5px}
     h1{text-align:center;font-size:21px;margin:4px 0 14px;letter-spacing:.1em}.info{width:100%;border-collapse:collapse;margin-bottom:10px}
@@ -4478,7 +4493,7 @@ function printMailList(info, app, received = null) {
     table.l{width:100%;border-collapse:collapse}table.l th,table.l td{border:1px solid #000;padding:5px 7px}table.l th{background:#eee}
     .c{text-align:center;width:40px}tr.g td{background:#f4f4f4;font-weight:700}small{border:1px solid #c00;color:#c00;border-radius:3px;padding:0 3px;font-size:10px}
     .to{margin-top:14px;border:2px solid #000;padding:10px 12px;line-height:1.7}.tool{text-align:center;margin:10px}@media print{.tool{display:none}}</style></head><body>
-    <div class="tool"><button onclick="print()">🖨 인쇄</button></div>
+    <div class="tool"><button onclick="print()">인쇄</button></div>
     <h1>대리점 개설 원본 서류 발송 목록</h1>
     <table class="info"><tr><th>상호</th><td>${esc(info.agency || '')}</td><th>대표자</th><td>${esc(info.rep || '')}</td></tr>
       <tr><th>사업자번호</th><td>${esc(info.bizno || '')}</td><th>신청번호</th><td>${app.id} (${esc(info.corp_type || '')}사업자)</td></tr></table>
@@ -4600,7 +4615,7 @@ async function viewOnboard(main) {
   const { types, docs, files } = await loadOnboard(app.id);
   const editable = ['draft', 'revise'].includes(app.status);
   const canFix = ['submitted', 'approved'].includes(app.status);   // 제출·검토 완료 뒤에도 카드에서 바로 [수정] → 작성 중으로 되돌리고 편집
-  const fixBtn = (key, label = '✏️ 수정') => canFix ? `<button class="btn small ${states.find((x) => x.t.key === key)?.hq === 'revise' ? 'primary' : ''}" data-fix="${key}">${label}</button>` : '';
+  const fixBtn = (key, label = '수정') => canFix ? `<button class="btn small ${states.find((x) => x.t.key === key)?.hq === 'revise' ? 'primary' : ''}" data-fix="${key}">${label}</button>` : '';
   const infoDoc = docs.find((x) => x.doc_key === 'apply');
   if (st.obEdit === 'apply' && editable) return viewInfoEdit(main, app, infoDoc);
   const info = infoDoc?.data || {};
@@ -4621,13 +4636,13 @@ async function viewOnboard(main) {
   const reopen = ['submitted', 'approved'].includes(app.status)
     ? `<div class="ob-reopen ${fixing.length ? 'warn' : ''}"><div>${fixing.length ? `<b>보완이 필요한 서류가 ${fixing.length}건 있습니다</b> (${fixing.map((x) => esc(x.t.title)).join(', ')}). [수정하기]를 눌러 고친 뒤 다시 제출해 주세요.`
         : '제출한 내용에 고칠 부분이 있으면 [수정하기]를 눌러 주세요. 고친 뒤 <b>다시 제출</b>하면 본사가 다시 확인합니다.'}</div>
-      <button class="btn small ${fixing.length ? 'primary' : ''}" id="obReopen">✏️ 수정하기</button></div>` : '';
+      <button class="btn small ${fixing.length ? 'primary' : ''}" id="obReopen">수정하기</button></div>` : '';
   const head = (x, ic, n) => `<div class="ob-doc-head"><span class="ob-num">${n}</span>
     <div class="ob-doc-t"><b>${esc(x.t.title)}</b> ${x.required ? '<span class="ob-req">필수</span>' : '<span class="ob-opt">선택</span>'}
       <div class="ob-desc">${esc(x.t.description)}</div></div>${docChip(x, editable)}</div>
     ${x.hq === 'revise' && x.doc?.revise_note ? `<div class="ob-note">보완 사유: ${esc(x.doc.revise_note)}</div>` : ''}`;
   const art = (x, n, body) => x ? `<article class="ob-doc ${x.hq === 'revise' ? 'rev' : ''}" data-k="${esc(x.t.key)}">${head(x, '', n)}<div class="ob-doc-body">${body}</div></article>` : '';
-  const upBody = (x) => `${commonFilesHtml(x.files, editable)}${editable ? `<label class="btn small ob-up">＋ 파일 첨부<input type="file" multiple accept="image/*,.pdf" hidden data-up></label>` : fixBtn(x.t.key, '✏️ 수정 (파일 바꾸기)')}`;
+  const upBody = (x) => `${commonFilesHtml(x.files, editable)}${editable ? `<label class="btn small ob-up">＋ 파일 첨부<input type="file" multiple accept="image/*,.pdf" hidden data-up></label>` : fixBtn(x.t.key, '수정 (파일 바꾸기)')}`;
   const yes = noticeYes(S.notice?.doc?.data).filter(Boolean).length;
   const items = mailItems(info);
 
@@ -4646,13 +4661,13 @@ async function viewOnboard(main) {
         ${editable ? `<button class="btn ${S.apply.done ? '' : 'primary'} small" data-info>${S.apply.doc ? '내용 수정' : '작성하기'}</button>` : fixBtn('apply')}`)}
       ${art(S.notice, 2, `${S.notice.doc ? `<div class="ob-sum ${yes ? 'bad' : ''}">${yes ? `⚠ "예" ${yes}개 — 본사 담당자와 상의가 필요합니다.` : '7개 문항 모두 "아니오"'}</div>` : ''}
         ${editable ? `<button class="btn ${S.notice.done ? '' : 'primary'} small" data-notice>${S.notice.doc ? '다시 확인' : '확인하기'}</button>` : fixBtn('notice')}
-        <button class="btn small" data-npdf>📄 원본 양식(PDF) 출력</button>`)}
+        <button class="btn small" data-npdf>원본 양식(PDF) 출력</button>`)}
       <article class="ob-doc"><div class="ob-doc-head"><span class="ob-num">3</span><div class="ob-doc-t"><b>서류 자동 작성 · 출력</b>
           <div class="ob-desc">기본 정보가 원본 양식에 채워진 PDF를 내려받아 출력하고 날인합니다.</div></div></div>
-        <div class="ob-doc-body">${S.apply.doc ? `<button class="btn small primary" data-pdf="all">⬇ 전체 서류 한 번에 (인쇄용 PDF)</button>
+        <div class="ob-doc-body">${S.apply.doc ? `<button class="btn small primary" data-pdf="all">전체 서류 한 번에 (인쇄용 PDF)</button>
           <button class="btn small" data-pdf="apply">개설 신청서</button>
           <button class="btn small" data-pdf="forms">계약서·신고서·서약서</button>
-          <button class="btn small" data-guide>📋 날인 가이드</button>
+          <button class="btn small" data-guide>날인 가이드</button>
           <details class="ob-redo"><summary>서류별로 다시 받기 (잘못 출력한 서류만)</summary><div>${sealSteps(info).map((x) => `<button class="btn small" data-pdf="doc:${x.k}">${esc(x.t)} · ${x.n}부</button>`).join('')}</div></details>
           <ul class="ob-tips"><li>[전체 서류 한 번에]에는 계약서가 <b>보관용 부수만큼</b> 이미 들어 있습니다. 프린터는 <b>1부·단면</b>으로 인쇄하세요.</li>
             <li>계약서는 첫 장 <b>계인</b>, 모든 쪽 사이 <b>간인</b>, 서명란 <b>날인</b> 순서입니다. 자세한 위치는 날인 가이드를 보세요.</li>
@@ -4661,10 +4676,10 @@ async function viewOnboard(main) {
             ${info.doc_date ? '' : '<li>작성일을 비워 두어 날짜 칸이 빈칸입니다. 날인하는 날짜를 손으로 적어 주세요.</li>'}</ul>`
           : '<div class="muted">① 기본 정보를 먼저 저장하면 내려받을 수 있습니다.</div>'}</div></article>
       ${['biz_reg', 'bankbook', 'lease'].map((k, i) => S[k] && (k !== 'lease' || info.own === '임차' || S[k].files.length) ? art(S[k], `4-${i + 1}`, upBody(S[k])) : '').join('')}
-      <div class="ob-banner warn ob-sens">🔒 <b>신분증·주민등록등본·인감증명서·재산세 과세증명서·법인 서류</b>는 개인정보 보호를 위해 파트너센터에 올리지 마세요. 아래 발송 목록에 따라 <b>우편으로만</b> 받습니다.</div>
+      <div class="ob-banner warn ob-sens"><b>신분증·주민등록등본·인감증명서·재산세 과세증명서·법인 서류</b>는 개인정보 보호를 위해 파트너센터에 올리지 마세요. 아래 발송 목록에 따라 <b>우편으로만</b> 받습니다.</div>
       ${art(S.mail, 5, `<div class="ob-mail">${items.filter((x) => !x.group).length}종 · <b>${esc(obMailTo())}</b></div>
         ${S.mail.doc?.data?.sent ? `<div class="ob-sum">${esc(S.mail.doc.data.date || '')} 발송${S.mail.doc.data.tracking ? ` · 등기번호 ${esc(S.mail.doc.data.tracking)}` : ''}</div>` : ''}
-        <button class="btn small" data-mlist ${S.apply.doc ? '' : 'disabled'}>🖨 발송 목록 출력 (동봉용)</button>
+        <button class="btn small" data-mlist ${S.apply.doc ? '' : 'disabled'}>발송 목록 출력 (동봉용)</button>
         ${editable ? `<button class="btn small ${S.mail.done ? '' : 'primary'}" data-mail>${S.mail.done ? '발송 정보 수정' : '발송했어요'}</button>` : fixBtn('mail')}`)}
     </div>
 
@@ -4812,8 +4827,8 @@ async function viewOnboardDetail(main) {
   const body = (x) => {
     const k = x.t.key;
     if (k === 'apply') return x.doc ? `<details class="ob-det"><summary>입력 내용 보기 — ${esc(info.corp_type || '')}사업자 · 연대보증인 ${esc(info.g_name || '-')}</summary><table class="tbl ob-vals">${infoTable(info)}</table></details>
-      <button class="btn small primary" data-pdf="all">⬇ 개설 서류 전체 PDF (신청서·계약서·신고서·서약서)</button>
-      ${!issued ? '<button class="btn small" data-hqedit>✏️ 본사에서 직접 수정</button>' : ''}` : (!issued ? '<div class="muted">아직 작성하지 않았습니다.</div><button class="btn small" data-hqedit>✏️ 본사에서 대신 작성</button>' : '<div class="muted">아직 작성하지 않았습니다.</div>');
+      <button class="btn small primary" data-pdf="all">개설 서류 전체 PDF (신청서·계약서·신고서·서약서)</button>
+      ${!issued ? '<button class="btn small" data-hqedit>본사에서 직접 수정</button>' : ''}` : (!issued ? '<div class="muted">아직 작성하지 않았습니다.</div><button class="btn small" data-hqedit>본사에서 대신 작성</button>' : '<div class="muted">아직 작성하지 않았습니다.</div>');
     if (k === 'notice') return nd ? `<ol class="ob-q small">${OB_NOTICE.map((q, i) => `<li class="${yes[i] ? 'bad' : ''}"><div>${esc(q)}</div><b>${esc(nd[`q${i + 1}`] || '-')}</b></li>`).join('')}</ol>` : '<div class="muted">아직 확인하지 않았습니다.</div>';
     if (k === 'mail') return x.doc?.data?.sent ? `<div class="ob-sum">${esc(x.doc.data.date || '')} 발송${x.doc.data.tracking ? ` · 등기번호 ${esc(x.doc.data.tracking)}` : ''}</div>` : '<div class="muted">아직 발송 표시가 없습니다.</div>';
     return x.files.length ? commonFilesHtml(x.files) : '<div class="muted">첨부 없음</div>';
@@ -4822,7 +4837,7 @@ async function viewOnboardDetail(main) {
     <div class="bar"><button class="btn" id="back">← 목록</button><div class="grow"></div>
       ${!issued ? `<button class="btn small" id="revise">보완 요청</button>
         <button class="btn small" id="approve" ${app.status === 'approved' ? 'disabled' : ''}>검토 완료</button>
-        <button class="btn small primary" id="issue">🏷 코드 발급</button>` : ''}</div>
+        <button class="btn small primary" id="issue">코드 발급</button>` : ''}</div>
     <section class="ob-hero admin"><div><h2>${esc(app.company_name || '(상호 미입력)')}</h2>
       <p>대표 ${esc(app.ceo_name || '-')} · ${esc(app.phone || '-')} · ${esc(app.email || '-')}<br>${esc(app.address || '')}</p>
       <p>신청번호 ${app.id} · <span class="ob-chip ${app.status}">${OB_LABEL[app.status]}</span>${app.issued_code ? ` · 발급 코드 <b>${esc(app.issued_code)}</b>` : ''} · 원본 수령 <b data-recn="b">${recN}/${items.length}</b></p></div>
@@ -4831,7 +4846,7 @@ async function viewOnboardDetail(main) {
     ${app.hq_note ? `<div class="ob-banner warn"><b>대리점에 전달한 안내</b><div class="ob-note">${esc(app.hq_note)}</div></div>` : ''}
     <div class="ob-docs">${states.filter((x) => x.required || x.files.length || x.doc).map((x) => `
       <article class="ob-doc ${x.hq === 'revise' ? 'rev' : ''}" data-k="${esc(x.t.key)}">
-        <div class="ob-doc-head"><span class="ob-ic">${x.t.kind === 'form' ? '📝' : '📎'}</span>
+        <div class="ob-doc-head"><span class="ob-ic">${x.t.kind === 'form' ? '' : ''}</span>
           <div class="ob-doc-t"><b>${esc(x.t.title)}</b> ${x.required ? '<span class="ob-req">필수</span>' : '<span class="ob-opt">선택</span>'}</div>
           ${docChip(x, false)}</div>
         ${x.hq === 'revise' && x.doc?.revise_note ? `<div class="ob-note">보완 사유: ${esc(x.doc.revise_note)}</div>` : ''}
@@ -4840,7 +4855,7 @@ async function viewOnboardDetail(main) {
         </div></article>`).join('')}</div>
 
     <section class="card ob-recv"><div class="bar"><h3>원본 서류 수령 체크</h3><div class="grow"></div>
-      <span class="muted" data-recn>${recN}/${items.length} 수령</span> <button class="btn small" data-mlistr>🖨 수령 현황 출력</button></div>
+      <span class="muted" data-recn>${recN}/${items.length} 수령</span> <button class="btn small" data-mlistr>수령 현황 출력</button></div>
       ${!info.corp_type ? '<div class="muted">기본 정보가 없어 목록을 만들 수 없습니다.</div>' : `<table class="tbl ob-rtbl">${mailItems(info).map((x) => x.group ? `<tr class="g"><td colspan="4">${esc(x.group)}</td></tr>`
         : `<tr><td class="c"><input type="checkbox" data-rcv="${x.k}" ${rec[x.k] ? 'checked' : ''} ${issued ? 'disabled' : ''}></td><td>${esc(x.t)}${x.s ? ' <span class="ob-s">개인정보</span>' : ''}</td><td class="c">${x.n}부</td>
           <td class="muted">${rec[x.k] ? `${esc(rec[x.k].at || '')} ${esc(rec[x.k].by || '')}` : esc(x.note)}</td></tr>`).join('')}</table>`}
@@ -5037,7 +5052,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=39e092f');
+  const V = await import('./viewer.js?v=c50f4af');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5179,7 +5194,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=39e092f');
+    const V = await import('./viewer.js?v=c50f4af');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5390,7 +5405,7 @@ async function ctDetailView(main) {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return; const h = await sha256(await f.arrayBuffer());
       const hit = h === c.signed_hash ? '대리점 날인본' : h === c.src_hash ? '본사가 보낸 원본' : null;
-      modal('파일 진위 확인', `<div class="${hit ? 'ct-ok' : 'ct-warn'}">${hit ? `✔ 이 파일은 파트너센터에 기록된 <b>${hit}</b>과 같습니다. 바뀐 곳이 없습니다.` : '✘ 파트너센터에 기록된 원본·날인본과 다릅니다. 내용이 바뀌었거나 다른 파일입니다.'}</div>
+      modal('파일 진위 확인', `<div class="${hit ? 'ct-ok' : 'ct-warn'}">${hit ? `✔ 이 파일은 파트너센터에 기록된 <b>${hit}</b>과 같습니다. 바뀐 곳이 없습니다.` : '파트너센터에 기록된 원본·날인본과 다릅니다. 내용이 바뀌었거나 다른 파일입니다.'}</div>
         <p class="hint">${esc(f.name)}<br>SHA-256: <code>${h}</code></p>`, async () => {}, '닫기');
     };
     inp.click();
@@ -5454,7 +5469,7 @@ function ctAgencyActions(act, c, seal, canSign) {
       <p class="hint">문서에 표시된 자리에 등록한 날인 이미지가 찍힙니다. 끝까지 읽고 진행해 주세요.</p>
       <form id="signF">
         <label class="ct-agree"><input type="checkbox" name="agree" required> 계약서 내용을 모두 확인했으며, 등록한 날인 이미지로 날인하는 데 동의합니다.</label>
-        <label class="field"><span>본인 확인 — 파트너센터 비밀번호</span><input type="password" name="pw" required autocomplete="current-password"></label>
+        <label class="field"><span>본인 확인 (파트너센터 비밀번호)</span><input type="password" name="pw" required autocomplete="current-password"></label>
         <div class="ct-btns"><button type="button" class="btn" id="aReject">수정 요청</button><button class="btn primary">동의 및 날인</button></div>
       </form>`;
     act.querySelector('#signF').onsubmit = async (e) => {
