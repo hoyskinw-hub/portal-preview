@@ -1765,3 +1765,23 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .muted.small, small.muted { font-size: 12.5px; }
 .ob-pg .muted.small { line-height: 1.4; }
 @media (max-width: 640px) { .list .item > .ob-chip, .list .item > .badge { justify-self: start; } }
+/* 가맹점 상세: 휴대폰에서는 표 대신 한 가맹점 = 한 칸 (이름 전체 표시, 금액은 오른쪽) */
+@media (max-width: 640px) {
+  .ns-dwrap { max-height: none; overflow: visible; }
+  .ns-dt, .ns-dt.all, .ns-dt tbody { display: block; min-width: 0; width: 100%; table-layout: auto; }
+  .ns-dt colgroup, .ns-dt thead { display: none; }
+  .ns-dt tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  .ns-dt tbody tr:nth-child(even) { background: #fbfcfe; }
+  .ns-dt tbody tr:nth-child(even) td { background: none; }
+  .ns-dt td { display: block; padding: 0 !important; border: 0 !important; font-size: 13px; }
+  .ns-dt td.nm { order: 1; flex: 1 1 55%; min-width: 0; white-space: normal; overflow: visible; font-weight: 600; font-size: 14px; line-height: 1.4; }
+  .ns-dt td.nm small { display: block; white-space: normal; font-weight: 400; margin-top: 2px; }
+  .ns-dt td.tot { order: 2; margin-left: auto; font-size: 14px; }
+  .ns-dt td.biz, .ns-dt td.dt { order: 3; flex: 0 0 auto; font-size: 12px; color: var(--muted); }
+  .ns-dt td.dt:not(:empty)::before { content: '첫 결제 '; }
+  .ns-dt td.dev { order: 4; flex: 1 1 100%; font-size: 11.5px; }
+  .ns-dt td.kv { order: 5; font-size: 12px; color: #4b5565; text-align: left; }
+  .ns-dt td.kv::before { content: attr(data-l) ' '; color: var(--muted); }
+  .ns-dt td.kv.z { display: none; }
+  .ns-dt td[colspan] { flex: 1 1 100%; }
+}
