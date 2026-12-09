@@ -1676,7 +1676,7 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .ob-row .right { text-align: right; }
 .ob-row .right small { display: block; margin-top: 2px; }
 /* 네이버 정산: 지급차감 확정 전 안내 */
-.ns-note { margin: 4px 0 12px; padding: 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f5dfa3; color: #8a5a00; font-size: 13.5px; line-height: 1.5; }
+.ns-wait-note { margin: 12px 0 4px; padding: 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f5dfa3; color: #8a5a00; font-size: 13.5px; line-height: 1.5; }
 .ns-card.wait b { color: #b45309; font-size: 18px; }
 .ns-tbl tr.ns-wait td { color: #b45309; }
 
@@ -1710,3 +1710,58 @@ input.ns-search { width: 220px; padding: 7px 12px; font-size: 14px; }
 .pr-thumb { background: #f1f4f9; }
 .tnum { background: var(--b2); box-shadow: none; }
 .login-card, .auth-card { box-shadow: 0 0 0 1px #e3e7ee; }
+
+/* =====================================================================
+   줄바꿈·줄간격 정리 (12/9): 한글은 단어 단위로 줄바꿈, 모바일 카드·표 촘촘하게
+   ===================================================================== */
+body { word-break: keep-all; overflow-wrap: break-word; }
+.mono, code, pre, .ns-dt .mono, input, textarea { word-break: normal; }
+.ns-tbl td:nth-child(2), .ns-tbl th:nth-child(2) { white-space: nowrap; }
+.ns-tbl td:first-child { line-height: 1.45; }
+@media (max-width: 640px) {
+  .ns-cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ns-card { padding: 12px 14px; gap: 3px; border-radius: 12px; }
+  .ns-card.main { grid-column: 1 / -1; padding: 14px 16px; }
+  .ns-card b { font-size: 18px; letter-spacing: -.3px; }
+  .ns-card.main b { font-size: 24px; }
+  .ns-card span { font-size: 12.5px; }
+  .ns-card small { font-size: 11.5px; line-height: 1.4; }
+  .ns-card.wait b { font-size: 16px; }
+  .ns-wait-note { font-size: 12.5px; padding: 9px 12px; line-height: 1.5; }
+  .ns-prev { font-size: 12.5px; line-height: 1.55; }
+  .ns-sec { padding: 14px 12px; }
+  .ns-tbl th, .ns-tbl td { padding: 9px 6px; font-size: 13px; }
+  .ns-tbl th:first-child, .ns-tbl td:first-child { padding-left: 2px; }
+  .ns-tbl th:last-child, .ns-tbl td:last-child { padding-right: 2px; }
+  .ns-sh h3 { font-size: 16px; }
+}
+.ns-tbl tr.ns-wait td { white-space: normal !important; }
+.ns-tbl { table-layout: auto; }
+@media (max-width: 640px) { .ns-tbl td.num { font-size: 13px; } .ns-tbl tr.ns-wait td.num { min-width: 64px; } }
+.ns-tbl tr.ns-wait td:nth-child(2) { white-space: nowrap !important; }
+/* 목록 줄: 긴 제목·요약이 화면 밖으로 밀려나지 않게 */
+.list .item { grid-template-columns: auto minmax(0, 1fr) auto; }
+.list .item > * { min-width: 0; }
+@media (max-width: 640px) { .list .item { grid-template-columns: minmax(0, 1fr); } }
+.snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-bigsearch input { min-width: 0; flex: 1; }
+@media (max-width: 640px) {
+  /* 자료실 분류 카드: 세로로 길쭉한 카드 → 한 줄(번호·이름·자료 수) */
+  .ccard { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; }
+  .ccard .cc-i { margin: 0; } .ccard .tnum.big { width: 26px; height: 26px; font-size: 13.5px; border-radius: 8px; vertical-align: 0; }
+  .ccard .cc-t { margin: 0; font-size: 15px; } .ccard .cc-m { margin: 0; font-size: 12.5px; }
+}
+/* 모바일 머리글: 로고·바로가기·직함·로그아웃을 한 줄로 (이름은 홈 인사말에 이미 있음) */
+@media (max-width: 480px) {
+  .who-me .wm-n { display: none; }
+  .top-in { flex-wrap: wrap; }
+  .who { gap: 6px; }
+  .who .btn.small, .site-btn-m { padding: 5px 10px; font-size: 12.5px; }
+}
+@media (max-width: 640px) {
+  .list .item { gap: 5px; padding: 13px 16px; }
+  .list .item > .right { font-size: 12px; color: var(--muted); }
+}
+.muted.small, small.muted { font-size: 12.5px; }
+.ob-pg .muted.small { line-height: 1.4; }
+@media (max-width: 640px) { .list .item > .ob-chip, .list .item > .badge { justify-self: start; } }
