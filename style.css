@@ -1873,3 +1873,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .ord-shiphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .ord-shiphead h3 { margin: 0; }
 .ord-shiphead .btn { padding: 6px 12px; font-size: 13px; min-height: 0; }
+.ord-form .addr-row > input[name=zip] { flex: 1 1 0; width: 0 !important; min-width: 0; }
