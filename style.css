@@ -1888,3 +1888,24 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .ord-o:not(.on) .qty { visibility: hidden; }
 .ord-find input[type=search] { padding: 11px 14px; border: 1px solid #d5dbe5; border-radius: 10px; font: inherit; font-size: 15px; background: #fff; box-sizing: border-box; }
 .ord-find input[type=search]:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
+/* 본사 장비 주문: 메일 발송 여부가 한눈에 (12/10) */
+.oa-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 10px; }
+.oa-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border-radius: 14px; border: 2px solid transparent; background: #f3f5f9; text-align: left; cursor: pointer; font: inherit; }
+.oa-tile span { font-size: 13.5px; font-weight: 600; color: #4b5565; }
+.oa-tile b { font-size: 30px; font-weight: 800; line-height: 1.1; } .oa-tile b small { font-size: 15px; font-weight: 700; margin-left: 2px; }
+.oa-tile.un b { color: #c2410c; } .oa-tile.ok b { color: #15803d; }
+.oa-tile.un.on { background: #fff4e6; border-color: #fdba74; } .oa-tile.ok.on { background: #ecfdf3; border-color: #86efac; }
+.btn.oa-mail { width: 100%; padding: 14px; font-size: 16px; font-weight: 700; border-radius: 12px; }
+.oa-to { margin: 6px 2px 12px; font-size: 13px; color: #6b7280; } .oa-to .linkish { font-size: 13px; }
+.oa-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.oa-sub .chips { margin: 0; }
+.btn.small.ghost { background: transparent; border-color: var(--line); color: #4b5565; }
+.oa-lh { font-size: 16px; margin: 14px 2px 8px; } .oa-lh span { color: #6b7280; font-weight: 600; font-size: 14px; margin-left: 4px; }
+.ord-card.oa-c { border-left: 6px solid #d1d5db; }
+.ord-card.oa-c.un { border-left-color: #f97316; } .ord-card.oa-c.sent { border-left-color: #22c55e; } .ord-card.oa-c.cx { opacity: .6; }
+.oa-ag { min-width: 0; } .oa-ag b { display: block; font-size: 17px; } .oa-ag span { display: block; font-size: 12.5px; color: #6b7280; margin-top: 2px; }
+.oa-c .ord-chip { font-size: 13px; padding: 5px 12px; }
+.oa-c .ord-chip.ok { background: #e6f6ec; color: #15803d; }
+.oa-c .ord-chip.wait { background: #ffedd5; color: #c2410c; }
+.oa-c .ord-meta { background: #f8fafc; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; gap: 4px; }
+.oa-c .ord-act { margin-top: 12px; }
