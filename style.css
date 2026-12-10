@@ -1861,3 +1861,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pay-kind button { text-align: left; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
 .pay-kind button b { display: block; font-size: 16px; margin-bottom: 3px; } .pay-kind button small { color: #6b7280; font-size: 12.5px; }
 .pay-kind button.on { border-color: var(--brand); background: var(--brand-soft); } .pay-kind button.on b { color: var(--brand); }
+/* 장비 주문: 상품 검색 */
+.ord-find { position: sticky; top: 0; z-index: 3; padding: 10px 12px; }
+.ord-find input { width: 100%; }
+.ord-p[hidden], .ord-cat[hidden] { display: none !important; }
