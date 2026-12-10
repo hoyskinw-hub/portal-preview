@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3d853ef';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4ed1d9e';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=3d853ef')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=4ed1d9e')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=3d853ef')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=4ed1d9e')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=3d853ef'), import('./docfill.js?v=3d853ef'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=4ed1d9e'), import('./docfill.js?v=4ed1d9e'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3d853ef')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4ed1d9e')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=3d853ef');
+  const V = await import('./viewer.js?v=4ed1d9e');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=3d853ef');
+    const V = await import('./viewer.js?v=4ed1d9e');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5686,19 +5686,29 @@ async function viewOrder(main) {
   if (step === 1) {
     // 색상·옵션만 다른 상품은 한 칸으로 묶고, 옵션은 체크해서 고름 (12/10 사용자 요청)
     const CLR = { BL: '블랙', B: '블랙', WH: '화이트', W: '화이트' }, CRE = /\((BL|WH|B|W)\)/g;
+    // 메모리(4GB/8GB)만 다른 것도 한 칸으로 — 옵션에 추가 금액 표시 (12/10 사용자 요청)
+    const MRE = /_(4|8)GB?(?=$|[_+])|\((4|8)G\)/g, memOf = (n) => { const m = /_(4|8)GB?(?=$|[_+])|\((4|8)G\)/.exec(n); return m ? (m[1] || m[2]) + 'GB' : ''; };
+    const base = (n) => n.replace(CRE, '').replace(MRE, '').replace(/\s{2,}/g, ' ');
     const groups = [];
     for (const p of prods) {
-      const key = (p.category || '기타') + '|' + p.name.replace(CRE, '');
+      const key = (p.category || '기타') + '|' + base(p.name);
       let g = groups.find((x) => x.key === key);
-      if (!g) groups.push(g = { key, cat: p.category || '기타', title: p.name.replace(CRE, '').replace(/\s{2,}/g, ' '), items: [] });
+      if (!g) groups.push(g = { key, cat: p.category || '기타', title: base(p.name), items: [] });
       g.items.push(p);
     }
     const optLabel = (p, g) => {
       if (g.items.every((x) => x.name === p.name)) return p.spec || '기본';
-      const segs = p.name.replace(/^\(N\)/, '').split('+').filter((x) => /\((BL|WH|B|W)\)/.test(x))
-        .map((x) => x.replace(/_\d\d\.\d\d$/, '').replace(CRE, (m, c) => ' ' + CLR[c]).replace(/\s+/g, ' ').trim());
+      const mems = new Set(g.items.map((x) => memOf(x.name))), mem = mems.size > 1 ? memOf(p.name) : '';
+      const noMem = (n) => n.replace(MRE, ''), sameClr = g.items.every((x) => noMem(x.name) === noMem(p.name));
+      if (sameClr) return [mem, p.spec].filter(Boolean).join(' · ') || '기본';
+      const nm = noMem(p.name).replace(/^\(N\)/, ''), segs = [];
+      for (const m of nm.matchAll(/\((BL|WH|B|W)\)/g)) {
+        const ws = nm.slice(0, m.index).split(/[\s_+\]]+/).filter(Boolean);
+        let w = ws.pop() || ''; if (w.length <= 2 && ws.length) w = ws.pop() + ' ' + w;
+        segs.push(`${w} ${CLR[m[1]]}`);
+      }
       const lab = segs.join(' + '), dup = { Black: '블랙', White: '화이트' }[p.spec];
-      return lab + (p.spec && !(dup && segs.length === 1 && lab.endsWith(dup)) ? ` · ${p.spec}` : '');
+      return [mem, lab, p.spec && !(dup && segs.length === 1 && lab.endsWith(dup)) ? p.spec : ''].filter(Boolean).join(' · ');
     };
     const price = (g) => { const ps = [...new Set(g.items.map((x) => x.price))]; return ps.length === 1 ? `${nW(ps[0])}원` : `${nW(Math.min(...ps))}원~`; };
     const vatTxt = (p) => p.vat_included ? '부가세 포함' : '부가세 별도';
@@ -5706,11 +5716,12 @@ async function viewOrder(main) {
     const one = (g) => { const p = g.items[0]; return `<div class="ord-p ${cart[p.id] ? 'sel' : ''}" data-p="${p.id}">
         <div class="ord-pn"><b>${esc(p.name)}</b>${p.spec ? `<small>${esc(p.spec)}</small>` : ''}</div>
         <div class="ord-pp"><b>${nW(p.price)}원</b><small>${vatTxt(p)}</small></div>${qtyBox(p)}</div>`; };
-    const multi = (g) => { const diff = new Set(g.items.map((x) => x.price)).size > 1; return `<div class="ord-p ord-g ${g.items.some((x) => cart[x.id]) ? 'sel' : ''}">
+    const multi = (g) => { const diff = new Set(g.items.map((x) => x.price)).size > 1, lo = Math.min(...g.items.map((x) => x.price));
+      g.items.sort((a, b) => memOf(a.name).localeCompare(memOf(b.name)) || (a.sort - b.sort)); return `<div class="ord-p ord-g ${g.items.some((x) => cart[x.id]) ? 'sel' : ''}">
         <div class="ord-gh"><div class="ord-pn"><b>${esc(g.title)}</b><small>색상·옵션 ${g.items.length}가지 — 체크해서 고르세요</small></div>
           <div class="ord-pp"><b>${price(g)}</b><small>${vatTxt(g.items[0])}</small></div></div>
         <div class="ord-opts">${g.items.map((p) => `<div class="ord-o ${cart[p.id] ? 'on' : ''}" data-o="${p.id}">
-          <label class="ord-ck"><input type="checkbox" ${cart[p.id] ? 'checked' : ''}><span>${esc(optLabel(p, g))}${diff ? ` <em>${nW(p.price)}원</em>` : ''}</span></label>${qtyBox(p)}</div>`).join('')}</div></div>`; };
+          <label class="ord-ck"><input type="checkbox" ${cart[p.id] ? 'checked' : ''}><span>${esc(optLabel(p, g))}${diff && p.price > lo ? ` <em>+${nW(p.price - lo)}원</em>` : ''}</span></label>${qtyBox(p)}</div>`).join('')}</div></div>`; };
     const cats = [...new Set(groups.map((g) => g.cat))];
     main.innerHTML = head + steps + (prods.length > 8 ? `<div class="card ord-find"><input type="search" id="oFind" placeholder="모델명 검색 (예: TS-137, EK-192, 금전통)" aria-label="상품 검색"></div>` : '') + (prods.length ? cats.map((c) => `<section class="card ord-cat">${cats.length > 1 ? `<h3>${esc(c)}</h3>` : ''}
       ${groups.filter((g) => g.cat === c).map((g) => g.items.length > 1 ? multi(g) : one(g)).join('')}</section>`).join('') : '<div class="card empty">등록된 상품이 없습니다. 본사 담당자에게 문의해 주세요.</div>')
