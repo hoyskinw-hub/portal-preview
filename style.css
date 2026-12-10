@@ -1874,3 +1874,17 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .ord-shiphead h3 { margin: 0; }
 .ord-shiphead .btn { padding: 6px 12px; font-size: 13px; min-height: 0; }
 .ord-form .addr-row > input[name=zip] { flex: 1 1 0; width: 0 !important; min-width: 0; }
+/* 장비 주문: 색상·옵션 묶음 (체크해서 고름) */
+.ord-p.ord-g { display: block; }
+.ord-gh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.ord-opts { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.ord-o { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 8px 12px; border-top: 1px solid var(--line); min-height: 52px; }
+.ord-o:first-child { border-top: 0; }
+.ord-o.on { background: #eef3ff; }
+.ord-ck { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; cursor: pointer; font-size: 14.5px; line-height: 1.35; }
+.ord-ck input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--brand); margin: 0; }
+.ord-ck em { font-style: normal; color: #6b7280; font-size: 12.5px; margin-left: 4px; white-space: nowrap; }
+.ord-o .qty { flex: 0 0 auto; }
+.ord-o:not(.on) .qty { visibility: hidden; }
+.ord-find input[type=search] { padding: 11px 14px; border: 1px solid #d5dbe5; border-radius: 10px; font: inherit; font-size: 15px; background: #fff; box-sizing: border-box; }
+.ord-find input[type=search]:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
