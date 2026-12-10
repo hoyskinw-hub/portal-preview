@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=f9eb2bf';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=76c9624';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=f9eb2bf')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=76c9624')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=f9eb2bf')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=76c9624')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=f9eb2bf'), import('./docfill.js?v=f9eb2bf'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=76c9624'), import('./docfill.js?v=76c9624'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=f9eb2bf')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=76c9624')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=f9eb2bf');
+  const V = await import('./viewer.js?v=76c9624');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=f9eb2bf');
+    const V = await import('./viewer.js?v=76c9624');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5846,13 +5846,17 @@ async function viewOrdersAdmin(main) {
 
   if (sec === 'products') {
     const row = (p) => `<tr data-pid="${p.id || ''}">
-      <td><input name="category" value="${esc(p.category || '')}" placeholder="분류"></td><td><input name="name" value="${esc(p.name || '')}" placeholder="기종명" required></td>
-      <td><input name="spec" value="${esc(p.spec || '')}" placeholder="규격·옵션"></td><td><input name="price" inputmode="numeric" value="${p.price != null ? nW(p.price) : ''}" class="num" placeholder="0"></td>
+      <td><input name="category" value="${esc(p.category || '')}" placeholder="분류"></td><td><input name="name" list="omNames" value="${esc(p.name || '')}" placeholder="상품명" required></td>
+      <td><input name="spec" list="omOpts" value="${esc(p.spec || '')}" placeholder="옵션상세명"></td><td><input name="price" inputmode="numeric" value="${p.price != null ? nW(p.price) : ''}" class="num" placeholder="0"></td>
       <td><select name="vat_included"><option value="1" ${p.vat_included !== false ? 'selected' : ''}>포함</option><option value="0" ${p.vat_included === false ? 'selected' : ''}>별도</option></select></td>
       <td><input name="max_qty" inputmode="numeric" value="${p.max_qty ?? 999}" class="num"></td><td><input name="sort" inputmode="numeric" value="${p.sort ?? 0}" class="num"></td>
       <td><label class="sw"><input type="checkbox" name="active" ${p.active !== false ? 'checked' : ''}> 판매</label></td>
       <td><button type="button" class="btn small primary" data-psave>저장</button></td></tr>`;
-    main.innerHTML = tabs + `<section class="card"><div class="tbl-scroll"><table class="tbl ord-ptbl"><thead><tr><th>분류</th><th>기종명</th><th>규격·옵션</th><th class="num">단가</th><th>부가세</th><th class="num">최대 수량</th><th class="num">순서</th><th>판매</th><th></th></tr></thead>
+    const master = await fetch('order-master.json').then((r) => r.json()).catch(() => []);
+    const names = [...new Set(master.map((m) => m[0]))];
+    main.innerHTML = tabs + `<datalist id="omNames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="omOpts"></datalist>
+      <p class="muted small">기종명·옵션은 출고요청 양식(상품정보)과 <b>똑같이</b> 적어야 양식 엑셀이 맞게 나옵니다. 칸을 누르면 목록에서 고를 수 있습니다.</p>
+      <section class="card"><div class="tbl-scroll"><table class="tbl ord-ptbl"><thead><tr><th>분류</th><th>상품명</th><th>옵션상세명</th><th class="num">단가</th><th>부가세</th><th class="num">최대 수량</th><th class="num">순서</th><th>판매</th><th></th></tr></thead>
       <tbody>${prods.map(row).join('')}${row({})}</tbody></table></div>
       <p class="muted small">맨 아래 빈 줄에 입력하고 [저장]하면 상품이 추가됩니다. 판매를 끄면 대리점 화면에서 사라집니다(지난 주문은 그대로).</p></section>`;
     bindTabs();
@@ -5866,11 +5870,18 @@ async function viewOrdersAdmin(main) {
       const { error } = await q; if (error) return fail(error); toast('저장했습니다.'); render();
     });
     main.querySelectorAll('[name=price]').forEach((i) => i.oninput = () => { const d = i.value.replace(/\D/g, ''); i.value = d ? Number(d).toLocaleString('ko-KR') : ''; });
+    // 옵션 목록: 그 줄의 상품명에 맞는 옵션만
+    main.querySelectorAll('[name=spec]').forEach((i) => i.onfocus = () => {
+      const nm = i.closest('tr').querySelector('[name=name]').value.trim();
+      main.querySelector('#omOpts').innerHTML = master.filter((m) => m[0] === nm && m[1]).map((m) => `<option value="${esc(m[1])}">`).join('');
+    });
     return;
   }
 
   main.innerHTML = tabs + `<div class="chips" style="margin:4px 0 10px;flex-wrap:wrap">${[['submitted', '접수'], ['paid', '입금 확인'], ['shipped', '출고 완료'], ['canceled', '취소'], ['all', '전체']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-of="${k}">${l} ${cnt(k)}</button>`).join('')}
-      <span class="grow"></span><button type="button" class="btn small" id="oaXls" ${list.length ? '' : 'disabled'}>엑셀 내려받기</button></div>
+      <span class="grow"></span><button type="button" class="btn small" id="oaXls" ${list.length ? '' : 'disabled'}>엑셀(전체 항목)</button>
+      <button type="button" class="btn small" id="oaTpl" ${list.length ? '' : 'disabled'}>출고요청 양식</button><button type="button" class="btn small primary" id="oaMail" ${list.length ? '' : 'disabled'}>담당자에게 메일</button></div>
+    <p class="muted small" style="margin:-4px 0 10px">출고요청 양식·메일은 <b>지금 보이는 목록</b>(${list.length}건)으로 만듭니다. 받는 사람: <button type="button" class="linkish" id="oaTo">${esc(safeLS.get('portal_order_mailto') || '설정 안 됨 — 눌러서 입력')}</button></p>
     ${list.length ? `<div class="ord-list">${list.map((o) => `<section class="card ord-card">
       <div class="ord-ch"><div><b>#${o.id} ${esc(agencyName(o.agency_code))}</b> <span class="muted small">(${esc(o.agency_code)}) · ${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordChip(o.status)}</div>
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
@@ -5895,6 +5906,46 @@ async function viewOrdersAdmin(main) {
       <label class="field"><span>본사 메모 <small>(대리점에는 안 보임)</small></span><input name="admin_memo" value="${esc(o.admin_memo || '')}" maxlength="200"></label>`,
       async (v) => { const { error } = await sb.from('orders').update({ status: 'shipped', courier: v.courier.trim(), invoice_no: v.invoice_no.trim(), admin_memo: v.admin_memo.trim() }).eq('id', o.id); if (error) throw error; bustBadges(); toast('출고 완료로 바꿨습니다.'); render(); }, '출고 완료');
   });
+  // 출고요청 양식(주문정보엑셀파일)과 같은 칸으로 — 주문 한 줄(상품) = 엑셀 한 줄
+  const tplBlob = async () => {
+    const codes = [...new Set(list.map((o) => o.agency_code))];
+    const { data: mp } = await sb.from('hq_agency_map').select('agency_code,mgr_name,team').in('agency_code', codes);
+    const M = new Map((mp || []).map((x) => [x.agency_code, x]));
+    const EJ = await loadExcelJS(), wb = new EJ.Workbook(), ws = wb.addWorksheet('data');
+    const H = ['주문번호', '배송요청번호', '주문일자', '출고일자', '취소일자', '반품일자', '유/무상', '출고요청구분', '계약번호', '팀', '담당자', '대리점코드', '대리점명', '상품명', '옵션상세명', '요청수량', '메모', '기본주소', '상세주소', '전화번호', '배송지 우편번호', '주문자로그인ID', '결제여부'];
+    ws.getCell('G1').value = '대리점의 경우 입력값 고정'; ws.addRow([]); ws.getRow(2).values = H;
+    ws.getRow(2).font = { bold: true }; ws.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDE5F2' } };
+    [9, 10, 12, 12, 9, 9, 8, 11, 12, 12, 9, 10, 18, 28, 14, 8, 36, 40, 24, 15, 10, 12, 8].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    for (const o of list.slice().sort((a, b) => a.id - b.id)) for (const i of o.items || []) {
+      const m = M.get(o.agency_code) || {};
+      const memo = [`파트너센터 주문 #${o.id}`, `받는분 ${o.ship_name}`, o.ship_phone2 ? `추가연락처 ${o.ship_phone2}` : '', o.ship_memo, o.pay_method === 'post' ? '후결제' : o.pay_method === 'card' ? '선결제(카드)' : '선결제(이체)'].filter(Boolean).join(' / ');
+      ws.addRow(['', '', fmt(o.created_at).slice(0, 10).replace(/\./g, '-'), '', '', '', '유상', 'M', '', m.team || '', m.mgr_name || '', o.agency_code, agencyName(o.agency_code), i.name, i.spec || '', i.qty, memo,
+        o.addr1, o.addr2, o.ship_phone, o.zip, '', o.status === 'paid' || o.status === 'shipped' ? 'Y' : 'N']);
+    }
+    return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  };
+  const tplName = () => `주문정보_파트너센터_${todayStr().replace(/-/g, '')}.xlsx`;
+  const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  main.querySelector('#oaTo').onclick = () => {
+    const v = prompt('출고요청을 받을 담당자 메일 주소 (여러 명은 쉼표로)', safeLS.get('portal_order_mailto') || '');
+    if (v == null) return; safeLS.set('portal_order_mailto', v.trim()); render();
+  };
+  main.querySelector('#oaTpl').onclick = async (e) => { const b = e.target; b.disabled = true; try { save(await tplBlob(), tplName()); } catch (er) { fail(er); } finally { b.disabled = false; } };
+  main.querySelector('#oaMail').onclick = async (e) => {
+    const to = safeLS.get('portal_order_mailto'); if (!to) return main.querySelector('#oaTo').click();
+    const b = e.target; b.disabled = true;
+    try {
+      const blob = await tplBlob(), name = tplName(), lines = list.reduce((a, o) => a + (o.items || []).length, 0);
+      const file = new File([blob], name, { type: blob.type });
+      const subj = `[파트너센터] 장비 출고요청 ${todayStr()} (${list.length}건 · ${lines}줄)`;
+      const body = `안녕하세요.\n\n파트너센터로 접수된 장비 주문 ${list.length}건(${lines}줄)의 출고요청 양식을 보내 드립니다.\n첨부 파일을 확인 부탁드립니다.\n\n${list.slice(0, 30).map((o) => `- #${o.id} ${agencyName(o.agency_code)}(${o.agency_code}) ${nW(o.total)}원 ${ORD_ST[o.status]?.[0] || ''}`).join('\n')}${list.length > 30 ? `\n외 ${list.length - 30}건` : ''}\n\n감사합니다.`;
+      // 휴대폰: 공유 기능으로 파일까지 첨부해 메일 앱에 넘김 / PC: 파일을 받고 메일 창을 엶(첨부는 직접)
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: subj, text: `받는 사람: ${to}\n\n${body}` }); return; } catch (er) { if (er.name === 'AbortError') return; } }
+      save(blob, name);
+      location.href = `mailto:${encodeURIComponent(to).replace(/%2C/g, ',').replace(/%40/g, '@')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body + '\n\n(첨부: ' + name + ' — 방금 내려받은 파일을 붙여 주세요)')}`;
+      toast('양식 파일을 내려받았습니다. 열린 메일 창에 첨부해 보내 주세요.');
+    } catch (er) { fail(er); } finally { b.disabled = false; }
+  };
   main.querySelector('#oaXls').onclick = async (e) => {
     const btn = e.target; btn.disabled = true;
     try {
