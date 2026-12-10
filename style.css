@@ -1910,3 +1910,22 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .oa-c .ord-meta { background: #f8fafc; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; gap: 4px; }
 .oa-c .ord-act { margin-top: 12px; }
 @media (min-width: 761px) { .oa-sum, .btn.oa-mail { max-width: 560px; } }
+/* 네이버 정산 가맹점 상세 — 폰 목록 다시 정리 (12/10: 들쭉날쭉·과한 카드 → 촘촘한 목록) */
+.ns-dt td.mmeta, .ns-dt td.mkv { display: none; }
+@media (max-width: 640px) {
+  .ns-dwrap { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+  .ns-dt tr { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; padding: 11px 14px !important; border-bottom: 1px solid #eef1f5; background: #fff !important; }
+  .ns-dt tbody tr:last-child { border-bottom: 0; }
+  .ns-dt td.biz, .ns-dt td.dt, .ns-dt td.dev, .ns-dt td.kv { display: none !important; }
+  .ns-dt td.nm { grid-column: 1; grid-row: 1; font-size: 14.5px; font-weight: 600; line-height: 1.35; white-space: normal; }
+  .ns-dt td.nm small { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+  .ns-dt td.tot { grid-column: 2; grid-row: 1; align-self: start; margin: 0 !important; font-size: 15px; }
+  .ns-dt td.tot b { font-weight: 700; }
+  .ns-dt td.mmeta { display: block; grid-column: 1 / -1; font-size: 12px; color: #8a94a6; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ns-dt td.mkv { display: flex; flex-wrap: wrap; gap: 4px 12px; grid-column: 1 / -1; font-size: 12px; color: #6b7280; margin-top: 2px; }
+  .ns-dt td.mkv b { color: #374151; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ns-dt tr.neg td.tot b { color: #c0362c; }
+}
+.ns-dtool .ns-search { padding: 10px 14px; border: 1px solid #d5dbe5; border-radius: 10px; font: inherit; font-size: 14.5px; background: #fff; box-sizing: border-box; }
+.ns-dtool .ns-search:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
+.ns-dsum { font-size: 13px; color: #6b7280; } .ns-dsum b { color: #111827; }
