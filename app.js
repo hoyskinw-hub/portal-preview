@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4ed1d9e';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=2b324bf';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -558,7 +558,7 @@ async function loadBadges() {
     isAdmin() ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
       : agencySide ? sb.from('posts').select('id,comments(author_role,created_at)').eq('agency_code', me.agency_code).eq('kind', 'question').order('last_activity', { ascending: false }).limit(100) : z,
     agencySide ? sb.rpc('order_open') : z,
-    isAdmin() ? sb.from('orders').select('id', { count: 'exact', head: true }).in('status', ['submitted']) : z,
+    isAdmin() ? sb.from('orders').select('id', { count: 'exact', head: true }).is('mailed_at', null).neq('status', 'canceled') : z,
   ]);
   // 문의 알림: 본사 = 답변이 필요한 문의 수 / 대리점 = 아직 읽지 않은 새 답변 수
   const lastCmt = (p) => (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop();
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=4ed1d9e')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=2b324bf')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=4ed1d9e')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=2b324bf')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=4ed1d9e'), import('./docfill.js?v=4ed1d9e'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=2b324bf'), import('./docfill.js?v=2b324bf'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4ed1d9e')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=2b324bf')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=4ed1d9e');
+  const V = await import('./viewer.js?v=2b324bf');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=4ed1d9e');
+    const V = await import('./viewer.js?v=2b324bf');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5611,6 +5611,9 @@ agEnhance();
 const ORDER_MAIL_TO = 'separk@kicc.co.kr';   // 출고요청 받는 담당자 (12/10 사용자 지정)
 const ORD_ST = { submitted: ['접수', 'wait'], paid: ['입금 확인', 'ok'], shipped: ['출고 완료', 'done'], canceled: ['취소', 'no'] };
 const ordChip = (s) => `<span class="ord-chip ${ORD_ST[s]?.[1] || ''}">${ORD_ST[s]?.[0] || esc(s)}</span>`;
+// 본사가 담당자에게 메일(출고요청)을 보냈는지 — 사용자 기준 가장 중요한 상태 (12/10)
+const ordMailChip = (o) => o.status === 'canceled' ? ordChip('canceled') : o.mailed_at ? `<span class="ord-chip ok">메일 보냄 ${fmt(o.mailed_at).slice(5, 16)}</span>` : '<span class="ord-chip wait">메일 전</span>';
+const ordAgChip = (o) => o.status === 'submitted' && o.mailed_at ? '<span class="ord-chip ok">출고 요청됨</span>' : ordChip(o.status);
 const ordLine = (p, q) => { const amt = p.price * q; return p.vat_included ? { amt, sup: Math.round(amt / 1.1), vat: amt - Math.round(amt / 1.1) } : { amt: amt + Math.round(amt * 0.1), sup: amt, vat: Math.round(amt * 0.1) }; };
 const ordSum = (prods, cart) => { let sup = 0, vat = 0, n = 0, kinds = 0; for (const p of prods) { const q = cart[p.id] || 0; if (!q) continue; const l = ordLine(p, q); sup += l.sup; vat += l.vat; n += q; kinds++; } return { sup, vat, total: sup + vat, n, kinds }; };
 const ordPeriod = (S) => S?.open_from ? `${fmt(S.open_from).slice(0, 16)} ~ ${S.open_to ? fmt(S.open_to).slice(0, 16) : '종료 시 안내'}` : '미정';
@@ -5663,7 +5666,7 @@ async function viewOrder(main) {
 
   if (view === 'list') {
     main.innerHTML = head + (orders.length ? `<div class="ord-list">${orders.map((o) => `<section class="card ord-card">
-      <div class="ord-ch"><div><b>주문 #${o.id}</b> <span class="muted small">${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordChip(o.status)}</div>
+      <div class="ord-ch"><div><b>주문 #${o.id}</b> <span class="muted small">${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordAgChip(o)}</div>
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
       <div class="ord-meta"><span>이지몰 ID <b>${esc(o.mall_id || '-')}</b></span><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}</span><span>${esc(o.zip ? `[${o.zip}] ` : '')}${esc(o.addr1)} ${esc(o.addr2)}</span>
@@ -5875,9 +5878,10 @@ async function viewOrdersAdmin(main) {
   ]);
   if (S.error) { main.innerHTML = '<div class="card empty">장비 주문 DB(v40)가 아직 적용되지 않았습니다.</div>'; return; }
   const set = S.data || {}, prods = P.data || [], all = O.data || [];
-  const sec = st.oaSec || 'orders', f = st.oaF || 'submitted';
-  const cnt = (k) => (k === 'all' ? all.length : all.filter((o) => o.status === k).length);
-  const list = all.filter((o) => f === 'all' || o.status === f);
+  const sec = st.oaSec || 'orders', f = ['unsent', 'sent', 'canceled', 'all'].includes(st.oaF) ? st.oaF : 'unsent';
+  const OF = { unsent: (o) => o.status !== 'canceled' && !o.mailed_at, sent: (o) => o.status !== 'canceled' && !!o.mailed_at, canceled: (o) => o.status === 'canceled', all: () => true };
+  const cnt = (k) => all.filter(OF[k]).length;
+  const list = all.filter(OF[f]), unsent = all.filter(OF.unsent);
   const dtl = (v) => (v ? new Date(new Date(v).getTime() + 9 * 3600e3).toISOString().slice(0, 16) : '');
   const tabs = `<div class="bar"><h2>장비 주문</h2><span class="muted small">주문 기간 ${esc(ordPeriod(set))}</span></div>
     <div class="seg ord-seg">${[['orders', `주문 ${all.length}`], ['products', `상품·가격 ${prods.length}`], ['settings', '기간·안내']].map(([k, l]) => `<button type="button" class="${sec === k ? 'on' : ''}" data-oa="${k}">${l}</button>`).join('')}</div>`;
@@ -5936,38 +5940,35 @@ async function viewOrdersAdmin(main) {
     return;
   }
 
-  main.innerHTML = tabs + `<div class="chips" style="margin:4px 0 10px;flex-wrap:wrap">${[['submitted', '접수'], ['paid', '입금 확인'], ['shipped', '출고 완료'], ['canceled', '취소'], ['all', '전체']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-of="${k}">${l} ${cnt(k)}</button>`).join('')}
+  main.innerHTML = tabs + `<div class="chips" style="margin:4px 0 10px;flex-wrap:wrap">${[['unsent', '메일 안 보냄'], ['sent', '메일 보냄'], ['canceled', '취소'], ['all', '전체']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-of="${k}">${l} ${cnt(k)}</button>`).join('')}
       <span class="grow"></span><button type="button" class="btn small" id="oaXls" ${list.length ? '' : 'disabled'}>엑셀(전체 항목)</button>
-      <button type="button" class="btn small" id="oaTpl" ${list.length ? '' : 'disabled'}>출고요청 양식</button><button type="button" class="btn small primary" id="oaMail" ${list.length ? '' : 'disabled'}>담당자에게 메일</button></div>
-    <p class="muted small" style="margin:-4px 0 10px">출고요청 양식·메일은 <b>지금 보이는 목록</b>(${list.length}건)으로 만듭니다. 받는 사람: <button type="button" class="linkish" id="oaTo">${esc(safeLS.get('portal_order_mailto') || ORDER_MAIL_TO)}</button></p>
+      <button type="button" class="btn small" id="oaTpl" ${list.length ? '' : 'disabled'}>출고요청 양식</button><button type="button" class="btn small primary" id="oaMail" ${unsent.length ? '' : 'disabled'}>담당자에게 메일 (${unsent.length}건)</button></div>
+    <p class="muted small" style="margin:-4px 0 10px">메일에는 <b>아직 안 보낸 주문</b>(${unsent.length}건)만 담깁니다. 보낸 뒤 '메일 보냄'으로 표시됩니다. [출고요청 양식]은 지금 보이는 목록(${list.length}건). 받는 사람: <button type="button" class="linkish" id="oaTo">${esc(safeLS.get('portal_order_mailto') || ORDER_MAIL_TO)}</button></p>
     ${list.length ? `<div class="ord-list">${list.map((o) => `<section class="card ord-card">
-      <div class="ord-ch"><div><b>#${o.id} ${esc(agencyName(o.agency_code))}</b> <span class="muted small">(${esc(o.agency_code)}) · ${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordChip(o.status)}</div>
+      <div class="ord-ch"><div><b>#${o.id} ${esc(agencyName(o.agency_code))}</b> <span class="muted small">(${esc(o.agency_code)}) · ${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordMailChip(o)}</div>
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
       <div class="ord-meta"><span>이지몰 ID <b>${esc(o.mall_id || '-')}</b></span><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}${o.ship_phone2 ? ` / ${esc(o.ship_phone2)}` : ''}</span><span>[${esc(o.zip)}] ${esc(o.addr1)} ${esc(o.addr2)}${o.ship_memo ? ` · 메모: ${esc(o.ship_memo)}` : ''}</span>
         <span>${o.pay_method === 'post' ? '<b>후결제</b>' : o.pay_method === 'card' ? '선결제 · 신용카드' : `선결제 · 계좌이체 · 입금자 ${esc(o.payer_name)} · ${nW(o.pay_amount)}원 · ${esc(o.pay_date || '')}${o.pay_amount && o.pay_amount !== o.total ? ' <b class="hl">금액 다름</b>' : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
         ${o.invoice_no ? `<span class="ord-inv">${esc(o.courier || '택배')} 송장번호 <b>${esc(o.invoice_no)}</b></span>` : ''}${o.admin_memo ? `<span class="muted">본사 메모: ${esc(o.admin_memo)}</span>` : ''}</div>
-      <div class="ord-act">${o.status === 'submitted' ? `<button type="button" class="btn small primary" data-opaid="${o.id}">입금 확인</button>` : ''}
-        ${['submitted', 'paid'].includes(o.status) ? `<button type="button" class="btn small" data-oship="${o.id}">출고 처리</button>` : ''}
-        ${o.status === 'shipped' ? `<button type="button" class="btn small" data-oship="${o.id}">송장 수정</button>` : ''}
-        ${o.status !== 'canceled' && o.status !== 'shipped' ? `<button type="button" class="btn small danger" data-ocx="${o.id}">취소</button>` : ''}</div>
+      <div class="ord-act">${o.status === 'canceled' ? '' : o.mailed_at ? `<span class="muted small">${esc(o.mailed_by || '')}</span><button type="button" class="btn small" data-ounmail="${o.id}">안 보냄으로 되돌리기</button>` : `<button type="button" class="btn small" data-omail="${o.id}">보냄으로 표시</button>`}
+        ${o.status !== 'canceled' ? `<button type="button" class="btn small danger" data-ocx="${o.id}">취소</button>` : ''}</div>
     </section>`).join('')}</div>` : '<div class="card empty">해당 주문이 없습니다.</div>'}`;
   bindTabs(); bindDownloads(main);
   main.querySelectorAll('[data-of]').forEach((b) => b.onclick = () => { st.oaF = b.dataset.of; render(); });
   const setSt = async (id, patch, msg) => { const { error } = await sb.from('orders').update(patch).eq('id', id); if (error) return fail(error); bustBadges(); toast(msg); render(); };
-  main.querySelectorAll('[data-opaid]').forEach((b) => b.onclick = () => setSt(b.dataset.opaid, { status: 'paid' }, '입금 확인으로 바꿨습니다.'));
   main.querySelectorAll('[data-ocx]').forEach((b) => b.onclick = () => { if (confirm(`주문 #${b.dataset.ocx}을(를) 취소할까요?`)) setSt(b.dataset.ocx, { status: 'canceled' }, '취소했습니다.'); });
-  main.querySelectorAll('[data-oship]').forEach((b) => b.onclick = () => {
-    const o = all.find((x) => String(x.id) === b.dataset.oship);
-    modal(`출고 처리 — 주문 #${o.id}`, `<label class="field"><span>택배사</span><input name="courier" value="${esc(o.courier || 'CJ대한통운')}" maxlength="20"></label>
-      <label class="field"><span>송장번호</span><input name="invoice_no" value="${esc(o.invoice_no || '')}" maxlength="40" required></label>
-      <label class="field"><span>본사 메모 <small>(대리점에는 안 보임)</small></span><input name="admin_memo" value="${esc(o.admin_memo || '')}" maxlength="200"></label>`,
-      async (v) => { const { error } = await sb.from('orders').update({ status: 'shipped', courier: v.courier.trim(), invoice_no: v.invoice_no.trim(), admin_memo: v.admin_memo.trim() }).eq('id', o.id); if (error) throw error; bustBadges(); toast('출고 완료로 바꿨습니다.'); render(); }, '출고 완료');
-  });
+  const mailer = () => me.contact_name || me.email || '';
+  const markMailed = async (ids, on) => {
+    const { error } = await sb.from('orders').update(on ? { mailed_at: new Date().toISOString(), mailed_by: mailer() } : { mailed_at: null, mailed_by: '' }).in('id', ids);
+    if (error) return fail(error); bustBadges(); toast(on ? `${ids.length}건을 '메일 보냄'으로 표시했습니다.` : '메일 안 보냄으로 되돌렸습니다.'); render();
+  };
+  main.querySelectorAll('[data-omail]').forEach((b) => b.onclick = () => markMailed([Number(b.dataset.omail)], true));
+  main.querySelectorAll('[data-ounmail]').forEach((b) => b.onclick = () => { if (confirm(`주문 #${b.dataset.ounmail}을(를) '메일 안 보냄'으로 되돌릴까요?`)) markMailed([Number(b.dataset.ounmail)], false); });
   // 출고요청 양식(주문정보엑셀파일)과 같은 칸으로 — 주문 한 줄(상품) = 엑셀 한 줄
   // 받은 양식 파일(templates/order-form.xlsm)을 그대로 열어 data 시트 3행부터 채움 — 다른 시트·매크로·서식은 그대로
-  const tplBlob = async () => {
-    const codes = [...new Set(list.map((o) => o.agency_code))];
+  const tplBlob = async (src = list) => {
+    const codes = [...new Set(src.map((o) => o.agency_code))];
     const [{ data: mp }, { unzipSync, zipSync, strFromU8, strToU8 }, url] = await Promise.all([
       sb.from('hq_agency_map').select('agency_code,mgr_name,team').in('agency_code', codes), import('./vendor/fflate.js'), signedUrl('templates/order-form.xlsm')]);
     const M = new Map((mp || []).map((x) => [x.agency_code, x]));
@@ -5982,7 +5983,7 @@ async function viewOrdersAdmin(main) {
     const cell = (col, r, v, st = 1) => (v === '' || v == null ? `<c r="${col}${r}" s="${st}"/>` : typeof v === 'number' ? `<c r="${col}${r}" s="${st}"><v>${v}</v></c>` : `<c r="${col}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`);
     const COLS = 'ABCDEFGHIJKLMNOPQRSTUVW'.split('');
     let r = 3; const rows = [];
-    for (const o of list.slice().sort((a, b) => a.id - b.id)) for (const i of o.items || []) {
+    for (const o of src.slice().sort((a, b) => a.id - b.id)) for (const i of o.items || []) {
       const m = M.get(o.agency_code) || {};
       const memo = [`파트너센터#${o.id}`, `받는분 ${o.ship_name}`, o.ship_phone2 ? `추가연락처 ${o.ship_phone2}` : '', o.ship_memo, o.pay_method === 'post' ? '후결제' : o.pay_method === 'card' ? '선결제(카드)' : '선결제(이체)'].filter(Boolean).join(' / ');
       const v = { C: fmt(o.created_at).slice(0, 10).replace(/\./g, '-'), H: 'M', J: m.team || '', K: m.mgr_name || '', L: o.agency_code, M: agencyName(o.agency_code), N: i.name, O: i.spec || '', P: Number(i.qty), Q: memo,
@@ -6001,18 +6002,21 @@ async function viewOrdersAdmin(main) {
   };
   main.querySelector('#oaTpl').onclick = async (e) => { const b = e.target; b.disabled = true; try { save(await tplBlob(), tplName()); } catch (er) { fail(er); } finally { b.disabled = false; } };
   main.querySelector('#oaMail').onclick = async (e) => {
-    const to = safeLS.get('portal_order_mailto') || ORDER_MAIL_TO;
+    const to = safeLS.get('portal_order_mailto') || ORDER_MAIL_TO, ml = unsent.slice(), ids = ml.map((o) => o.id);
     const b = e.target; b.disabled = true;
+    // 메일 창을 연 뒤 실제로 보냈는지 묻고 '메일 보냄' 표시
+    const ask = () => modal('메일을 보냈나요?', `<p>보냈으면 아래 <b>${ml.length}건</b>을 '메일 보냄'으로 표시합니다.</p><p class="muted small">${ml.map((o) => `#${o.id} ${esc(agencyName(o.agency_code))}`).join(' · ')}</p>`,
+      async () => { await markMailed(ids, true); }, '보냄으로 표시');
     try {
-      const blob = await tplBlob(), name = tplName(), lines = list.reduce((a, o) => a + (o.items || []).length, 0);
+      const blob = await tplBlob(ml), name = tplName(), lines = ml.reduce((a, o) => a + (o.items || []).length, 0);
       const file = new File([blob], name, { type: blob.type });
-      const subj = `[파트너센터] 장비 출고요청 ${todayStr()} (${list.length}건 · ${lines}줄)`;
-      const body = `안녕하세요.\n\n파트너센터로 접수된 장비 주문 ${list.length}건(${lines}줄)의 출고요청 양식을 보내 드립니다.\n첨부 파일을 확인 부탁드립니다.\n\n${list.slice(0, 30).map((o) => `- #${o.id} ${agencyName(o.agency_code)}(${o.agency_code}) ${nW(o.total)}원 ${ORD_ST[o.status]?.[0] || ''}`).join('\n')}${list.length > 30 ? `\n외 ${list.length - 30}건` : ''}\n\n감사합니다.`;
+      const subj = `[파트너센터] 장비 출고요청 ${todayStr()} (${ml.length}건 · ${lines}줄)`;
+      const body = `안녕하세요.\n\n파트너센터로 접수된 장비 주문 ${ml.length}건(${lines}줄)의 출고요청 양식을 보내 드립니다.\n첨부 파일을 확인 부탁드립니다.\n\n${ml.slice(0, 30).map((o) => `- #${o.id} ${agencyName(o.agency_code)}(${o.agency_code}) ${nW(o.total)}원 ${o.pay_method === 'post' ? '후결제' : '선결제'}`).join('\n')}${ml.length > 30 ? `\n외 ${ml.length - 30}건` : ''}\n\n감사합니다.`;
       // 휴대폰: 공유 기능으로 파일까지 첨부해 메일 앱에 넘김 / PC: 파일을 받고 메일 창을 엶(첨부는 직접)
-      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: subj, text: `받는 사람: ${to}\n\n${body}` }); return; } catch (er) { if (er.name === 'AbortError') return; } }
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: subj, text: `받는 사람: ${to}\n\n${body}` }); ask(); return; } catch (er) { if (er.name === 'AbortError') return; } }
       save(blob, name);
       location.href = `mailto:${encodeURIComponent(to).replace(/%2C/g, ',').replace(/%40/g, '@')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body + '\n\n(첨부: ' + name + ' — 방금 내려받은 파일을 붙여 주세요)')}`;
-      toast('양식 파일을 내려받았습니다. 열린 메일 창에 첨부해 보내 주세요.');
+      setTimeout(ask, 1200);
     } catch (er) { fail(er); } finally { b.disabled = false; }
   };
   main.querySelector('#oaXls').onclick = async (e) => {
