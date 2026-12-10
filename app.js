@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b9005ce';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=590e9ab';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=b9005ce')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=590e9ab')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=b9005ce')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=590e9ab')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=b9005ce'), import('./docfill.js?v=b9005ce'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=590e9ab'), import('./docfill.js?v=590e9ab'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b9005ce')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=590e9ab')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=b9005ce');
+  const V = await import('./viewer.js?v=590e9ab');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=b9005ce');
+    const V = await import('./viewer.js?v=590e9ab');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5666,7 +5666,7 @@ async function viewOrder(main) {
       <div class="ord-ch"><div><b>주문 #${o.id}</b> <span class="muted small">${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordChip(o.status)}</div>
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
-      <div class="ord-meta"><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}</span><span>${esc(o.zip ? `[${o.zip}] ` : '')}${esc(o.addr1)} ${esc(o.addr2)}</span>
+      <div class="ord-meta"><span>이지몰 ID <b>${esc(o.mall_id || '-')}</b></span><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}</span><span>${esc(o.zip ? `[${o.zip}] ` : '')}${esc(o.addr1)} ${esc(o.addr2)}</span>
         <span>${o.pay_method === 'post' ? '<b>후결제</b>' : o.pay_method === 'card' ? '선결제 · 신용카드' : `선결제 · 계좌이체${o.payer_name ? ` · 입금자 ${esc(o.payer_name)}` : ''}${o.pay_amount ? ` · ${nW(o.pay_amount)}원` : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
         ${o.invoice_no ? `<span class="ord-inv">${esc(o.courier || '택배')} 송장번호 <b>${esc(o.invoice_no)}</b></span>` : ''}</div>
       ${o.status === 'submitted' ? `<div class="ord-act"><button type="button" class="btn small danger" data-ocancel="${o.id}">주문 취소</button></div>` : ''}
@@ -5716,11 +5716,12 @@ async function viewOrder(main) {
   if (!sum.n) { st.oStep = 1; return render(); }
   const last = orders.find((o) => o.addr1) || {};
   // 처음엔 빈칸(바로 입력) — 지난 배송지는 버튼으로만 불러옴 (12/10 사용자 요청)
-  const ship = st.oShip || (st.oShip = { ship_name: '', ship_phone: '', ship_phone2: '', zip: '', addr1: '', addr2: '', ship_memo: '' });
+  const ship = st.oShip || (st.oShip = { mall_id: last.mall_id || '', ship_name: '', ship_phone: '', ship_phone2: '', zip: '', addr1: '', addr2: '', ship_memo: '' });
 
   if (step === 2) {
     main.innerHTML = head + steps + `<form class="card ord-form" id="oShip" autocomplete="on">
       <div class="ord-shiphead"><h3>배송지</h3>${last.addr1 ? '<button type="button" class="btn sm" id="oLast">지난 배송지 불러오기</button>' : ''}</div>
+      <label class="field"><span><em class="rq req">필수</em>이지몰 로그인 아이디</span><input name="mall_id" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="이지몰에 로그인하는 아이디" value="${esc(ship.mall_id)}"><small class="muted">아이디가 없으면 출고가 안 됩니다.</small></label>
       <div class="row2"><label class="field"><span><em class="rq req">필수</em>받는 분</span><input name="ship_name" required maxlength="30" placeholder="받는 분 이름 또는 상호" value="${esc(ship.ship_name)}" autocomplete="name"></label>
         <label class="field"><span><em class="rq req">필수</em>연락처</span><input name="ship_phone" required inputmode="tel" maxlength="13" placeholder="010-0000-0000" value="${esc(ship.ship_phone)}" autocomplete="tel"></label></div>
       <label class="field"><span><em class="rq opt">선택</em>추가 연락처</span><input name="ship_phone2" inputmode="tel" maxlength="13" value="${esc(ship.ship_phone2)}"></label>
@@ -5742,6 +5743,7 @@ async function viewOrder(main) {
     main.querySelector('#oPrev').onclick = () => { keep(); st.oStep = 1; render(); };
     main.querySelector('#oNext').onclick = () => {
       keep();
+      if (!String(ship.mall_id || '').trim()) { f.mall_id.focus(); return toast('이지몰 로그인 아이디를 입력해 주세요.', true); }
       if (!ship.ship_name.trim()) return toast('받는 분을 입력해 주세요.', true);
       if (String(ship.ship_phone).replace(/\D/g, '').length < 9) return toast('연락처를 확인해 주세요.', true);
       if (!ship.addr1) return toast('주소 검색으로 주소를 넣어 주세요.', true);
@@ -5759,7 +5761,7 @@ async function viewOrder(main) {
       <table class="tbl ord-tbl"><thead><tr><th>상품</th><th class="num">수량</th><th class="num">금액</th></tr></thead><tbody>
       ${lines.map((l) => `<tr><td>${esc(l.p.name)}${l.p.spec ? `<small class="muted"> ${esc(l.p.spec)}</small>` : ''}</td><td class="num">${nW(l.q)}</td><td class="num">${nW(l.amt)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td>공급가액</td><td></td><td class="num">${nW(sum.sup)}</td></tr><tr><td>부가세</td><td></td><td class="num">${nW(sum.vat)}</td></tr><tr class="tot"><td>총 주문 금액</td><td></td><td class="num">${nW(sum.total)}원</td></tr></tfoot></table>
-      <div class="ord-ship"><b>배송지</b> ${esc(ship.ship_name)} · ${esc(ship.ship_phone)}<br>[${esc(ship.zip)}] ${esc(ship.addr1)} ${esc(ship.addr2)}${ship.ship_memo ? `<br><small class="muted">메모: ${esc(ship.ship_memo)}</small>` : ''}</div>
+      <div class="ord-ship"><b>이지몰 아이디</b> ${esc(ship.mall_id)}<br><b>배송지</b> ${esc(ship.ship_name)} · ${esc(ship.ship_phone)}<br>[${esc(ship.zip)}] ${esc(ship.addr1)} ${esc(ship.addr2)}${ship.ship_memo ? `<br><small class="muted">메모: ${esc(ship.ship_memo)}</small>` : ''}</div>
     </section>
     <form class="card ord-form" id="oPay"><h3>결제·증빙</h3>
       <div class="pay-kind"><button type="button" data-pk="pre" class="${pay.kind !== 'post' ? 'on' : ''}"><b>선결제</b><small>지금 입금·카드 결제 후 증빙 첨부</small></button>
@@ -5811,7 +5813,7 @@ async function viewOrder(main) {
         const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' }); if (up.error) throw up.error;
       }
       const row = { agency_code: me.agency_code, items: lines.map((l) => ({ product_id: l.p.id, qty: l.q })),
-        ship_name: ship.ship_name.trim(), ship_phone: ship.ship_phone, ship_phone2: ship.ship_phone2 || '', zip: ship.zip, addr1: ship.addr1, addr2: (ship.addr2 || '').trim(), ship_memo: (ship.ship_memo || '').trim(),
+        mall_id: String(ship.mall_id || '').trim(), ship_name: ship.ship_name.trim(), ship_phone: ship.ship_phone, ship_phone2: ship.ship_phone2 || '', zip: ship.zip, addr1: ship.addr1, addr2: (ship.addr2 || '').trim(), ship_memo: (ship.ship_memo || '').trim(),
         pay_method: post ? 'post' : card ? 'card' : 'bank', payer_name: post || card ? '' : pay.payer_name.trim(), pay_amount: post || card ? null : amt, pay_date: post || card ? null : pay.pay_date || null, proof_path: path, proof_name: file ? file.name : null };
       const { data, error } = await sb.from('orders').insert(row).select('id,total').single();
       if (error) { if (path) await sb.storage.from(BUCKET).remove([path]); throw error; }
@@ -5899,7 +5901,7 @@ async function viewOrdersAdmin(main) {
       <div class="ord-ch"><div><b>#${o.id} ${esc(agencyName(o.agency_code))}</b> <span class="muted small">(${esc(o.agency_code)}) · ${fmt(o.created_at).slice(0, 16)} · ${esc(o.orderer)}</span></div>${ordChip(o.status)}</div>
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
-      <div class="ord-meta"><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}${o.ship_phone2 ? ` / ${esc(o.ship_phone2)}` : ''}</span><span>[${esc(o.zip)}] ${esc(o.addr1)} ${esc(o.addr2)}${o.ship_memo ? ` · 메모: ${esc(o.ship_memo)}` : ''}</span>
+      <div class="ord-meta"><span>이지몰 ID <b>${esc(o.mall_id || '-')}</b></span><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}${o.ship_phone2 ? ` / ${esc(o.ship_phone2)}` : ''}</span><span>[${esc(o.zip)}] ${esc(o.addr1)} ${esc(o.addr2)}${o.ship_memo ? ` · 메모: ${esc(o.ship_memo)}` : ''}</span>
         <span>${o.pay_method === 'post' ? '<b>후결제</b>' : o.pay_method === 'card' ? '선결제 · 신용카드' : `선결제 · 계좌이체 · 입금자 ${esc(o.payer_name)} · ${nW(o.pay_amount)}원 · ${esc(o.pay_date || '')}${o.pay_amount && o.pay_amount !== o.total ? ' <b class="hl">금액 다름</b>' : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
         ${o.invoice_no ? `<span class="ord-inv">${esc(o.courier || '택배')} 송장번호 <b>${esc(o.invoice_no)}</b></span>` : ''}${o.admin_memo ? `<span class="muted">본사 메모: ${esc(o.admin_memo)}</span>` : ''}</div>
       <div class="ord-act">${o.status === 'submitted' ? `<button type="button" class="btn small primary" data-opaid="${o.id}">입금 확인</button>` : ''}
@@ -5941,7 +5943,7 @@ async function viewOrdersAdmin(main) {
       const m = M.get(o.agency_code) || {};
       const memo = [`파트너센터#${o.id}`, `받는분 ${o.ship_name}`, o.ship_phone2 ? `추가연락처 ${o.ship_phone2}` : '', o.ship_memo, o.pay_method === 'post' ? '후결제' : o.pay_method === 'card' ? '선결제(카드)' : '선결제(이체)'].filter(Boolean).join(' / ');
       const v = { C: fmt(o.created_at).slice(0, 10).replace(/\./g, '-'), H: 'M', J: m.team || '', K: m.mgr_name || '', L: o.agency_code, M: agencyName(o.agency_code), N: i.name, O: i.spec || '', P: Number(i.qty), Q: memo,
-        R: o.addr1, S: o.addr2, T: o.ship_phone, U: o.zip, W: o.status === 'paid' || o.status === 'shipped' ? 'Y' : 'N' };
+        R: o.addr1, S: o.addr2, T: o.ship_phone, U: o.zip, V: o.mall_id || '', W: o.status === 'paid' || o.status === 'shipped' ? 'Y' : 'N' };
       rows.push(`<row r="${r}" spans="1:26">${COLS.map((c) => cell(c, r, v[c] ?? '', c === 'R' || c === 'S' || c === 'U' ? 12 : c === 'N' || c === 'O' ? 13 : 1)).join('')}</row>`); r++;
     }
     xml = xml.replace(/<row r="3"[\s\S]*?<\/row>/, '').replace('</sheetData>', rows.join('') + '</sheetData>').replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:Z${Math.max(3, r - 1)}"/>`);
@@ -5974,10 +5976,10 @@ async function viewOrdersAdmin(main) {
     const btn = e.target; btn.disabled = true;
     try {
       const EJ = await loadExcelJS(), wb = new EJ.Workbook(), ws = wb.addWorksheet('주문');
-      const cols = [['주문번호', 9], ['주문일시', 17], ['상태', 9], ['대리점코드', 9], ['대리점명', 18], ['주문자', 10], ['분류', 10], ['기종명', 22], ['규격', 14], ['수량', 7], ['단가', 11], ['금액', 12], ['주문 합계', 12],
+      const cols = [['주문번호', 9], ['주문일시', 17], ['상태', 9], ['대리점코드', 9], ['대리점명', 18], ['주문자', 10], ['이지몰 ID', 14], ['분류', 10], ['기종명', 22], ['규격', 14], ['수량', 7], ['단가', 11], ['금액', 12], ['주문 합계', 12],
         ['받는 분', 10], ['연락처', 14], ['추가 연락처', 14], ['우편번호', 8], ['주소', 40], ['상세 주소', 22], ['배송 메모', 20], ['결제', 11], ['입금자', 10], ['입금액', 12], ['입금일', 11], ['택배사', 10], ['송장번호', 16]];
       ws.columns = cols.map(([h, w]) => ({ header: h, width: w }));
-      for (const o of list) for (const i of o.items || []) ws.addRow([o.id, fmt(o.created_at).slice(0, 16), ORD_ST[o.status]?.[0] || o.status, o.agency_code, agencyName(o.agency_code), o.orderer, i.category || '', i.name, i.spec || '', i.qty, i.price, i.amount, o.total,
+      for (const o of list) for (const i of o.items || []) ws.addRow([o.id, fmt(o.created_at).slice(0, 16), ORD_ST[o.status]?.[0] || o.status, o.agency_code, agencyName(o.agency_code), o.orderer, o.mall_id || '', i.category || '', i.name, i.spec || '', i.qty, i.price, i.amount, o.total,
         o.ship_name, o.ship_phone, o.ship_phone2, o.zip, o.addr1, o.addr2, o.ship_memo, o.pay_method === 'post' ? '후결제' : o.pay_method === 'card' ? '선결제·카드' : '선결제·이체', o.payer_name, o.pay_amount, o.pay_date || '', o.courier, o.invoice_no]);
       const h = ws.getRow(1); h.font = { bold: true, color: { argb: 'FFFFFFFF' } }; h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A5F' } }; h.height = 20;
       ['K', 'L', 'M', 'W'].forEach((c) => { ws.getColumn(c).numFmt = '#,##0'; });
