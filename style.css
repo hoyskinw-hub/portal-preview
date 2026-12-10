@@ -1857,3 +1857,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .ord-form .seg { margin: 4px 0 12px; }
 .ord-form input[type=file] { font-size: 13.5px; }
 .ord-tbl .num { text-align: right; }
+.pay-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; }
+.pay-kind button { text-align: left; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
+.pay-kind button b { display: block; font-size: 16px; margin-bottom: 3px; } .pay-kind button small { color: #6b7280; font-size: 12.5px; }
+.pay-kind button.on { border-color: var(--brand); background: var(--brand-soft); } .pay-kind button.on b { color: var(--brand); }

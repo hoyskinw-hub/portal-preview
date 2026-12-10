@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=a466687';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=f9eb2bf';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=a466687')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=f9eb2bf')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=a466687')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=f9eb2bf')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=a466687'), import('./docfill.js?v=a466687'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=f9eb2bf'), import('./docfill.js?v=f9eb2bf'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=a466687')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=f9eb2bf')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=a466687');
+  const V = await import('./viewer.js?v=f9eb2bf');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=a466687');
+    const V = await import('./viewer.js?v=f9eb2bf');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5666,7 +5666,7 @@ async function viewOrder(main) {
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
       <div class="ord-meta"><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}</span><span>${esc(o.zip ? `[${o.zip}] ` : '')}${esc(o.addr1)} ${esc(o.addr2)}</span>
-        <span>${o.pay_method === 'card' ? '신용카드' : `계좌이체${o.payer_name ? ` · 입금자 ${esc(o.payer_name)}` : ''}${o.pay_amount ? ` · ${nW(o.pay_amount)}원` : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
+        <span>${o.pay_method === 'post' ? '<b>후결제</b>' : o.pay_method === 'card' ? '선결제 · 신용카드' : `선결제 · 계좌이체${o.payer_name ? ` · 입금자 ${esc(o.payer_name)}` : ''}${o.pay_amount ? ` · ${nW(o.pay_amount)}원` : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
         ${o.invoice_no ? `<span class="ord-inv">${esc(o.courier || '택배')} 송장번호 <b>${esc(o.invoice_no)}</b></span>` : ''}</div>
       ${o.status === 'submitted' ? `<div class="ord-act"><button type="button" class="btn small danger" data-ocancel="${o.id}">주문 취소</button></div>` : ''}
     </section>`).join('')}</div>` : '<div class="card empty">아직 주문이 없습니다.</div>');
@@ -5739,7 +5739,7 @@ async function viewOrder(main) {
   }
 
   // ③ 결제·증빙
-  const pay = st.oPay || (st.oPay = { pay_method: 'bank', payer_name: '', pay_amount: '', pay_date: todayStr() });
+  const pay = st.oPay || (st.oPay = { kind: 'pre', pay_method: 'bank', payer_name: '', pay_amount: '', pay_date: todayStr() });
   const lines = prods.filter((p) => cart[p.id]).map((p) => ({ p, q: cart[p.id], ...ordLine(p, cart[p.id]) }));
   main.innerHTML = head + steps + `<div class="ord-pay">
     <section class="card ord-review"><h3>주문 확인</h3>
@@ -5749,6 +5749,10 @@ async function viewOrder(main) {
       <div class="ord-ship"><b>배송지</b> ${esc(ship.ship_name)} · ${esc(ship.ship_phone)}<br>[${esc(ship.zip)}] ${esc(ship.addr1)} ${esc(ship.addr2)}${ship.ship_memo ? `<br><small class="muted">메모: ${esc(ship.ship_memo)}</small>` : ''}</div>
     </section>
     <form class="card ord-form" id="oPay"><h3>결제·증빙</h3>
+      <div class="pay-kind"><button type="button" data-pk="pre" class="${pay.kind !== 'post' ? 'on' : ''}"><b>선결제</b><small>지금 입금·카드 결제 후 증빙 첨부</small></button>
+        <button type="button" data-pk="post" class="${pay.kind === 'post' ? 'on' : ''}"><b>후결제</b><small>증빙 없이 바로 주문</small></button></div>
+      <div class="pay-post"><div class="ord-note">후결제로 주문합니다. 결제는 본사 담당자 안내에 따라 나중에 진행됩니다.</div></div>
+      <div class="pay-pre">
       ${set.pay_notice ? `<div class="ord-note">${md(set.pay_notice)}</div>` : ''}
       <div class="seg"><label><input type="radio" name="pay_method" value="bank" ${pay.pay_method !== 'card' ? 'checked' : ''}> 계좌이체</label><label><input type="radio" name="pay_method" value="card" ${pay.pay_method === 'card' ? 'checked' : ''}> 신용카드</label></div>
       <div class="pay-bank">
@@ -5756,35 +5760,48 @@ async function viewOrder(main) {
           <label class="field"><span><em class="rq req">필수</em>입금일</span><input type="date" name="pay_date" value="${esc(pay.pay_date)}"></label></div>
         <label class="field"><span><em class="rq req">필수</em>입금 금액</span><input name="pay_amount" inputmode="numeric" value="${esc(pay.pay_amount || nW(sum.total))}"></label>
       </div>
-      <label class="field"><span><em class="rq req">필수</em><span class="proof-lbl">이체 확인증</span> (사진·PDF)</span><input type="file" name="proof" accept="image/*,.pdf" required></label>
+      <label class="field"><span><em class="rq req">필수</em><span class="proof-lbl">이체 확인증</span> (사진·PDF)</span><input type="file" name="proof" accept="image/*,.pdf"></label>
       <p class="muted small">증빙은 우리 대리점 계정과 본사만 볼 수 있습니다.</p>
+      </div>
     </form></div>` + bar('<button type="button" class="btn" id="oPrev">이전</button>', '<button type="button" class="btn primary" id="oSubmit">주문 제출</button>');
   bindHead();
   const f = main.querySelector('#oPay');
-  const syncPay = () => { const card = f.querySelector('[name=pay_method]:checked').value === 'card'; f.querySelector('.pay-bank').hidden = card; f.querySelector('.proof-lbl').textContent = card ? '카드 전표' : '이체 확인증'; };
+  const syncPay = () => {
+    const post = pay.kind === 'post', card = f.querySelector('[name=pay_method]:checked').value === 'card';
+    f.querySelectorAll('[data-pk]').forEach((b) => b.classList.toggle('on', b.dataset.pk === (post ? 'post' : 'pre')));
+    f.querySelector('.pay-pre').hidden = post; f.querySelector('.pay-post').hidden = !post;
+    f.querySelector('.pay-bank').hidden = card; f.querySelector('.proof-lbl').textContent = card ? '카드 전표' : '이체 확인증';
+    main.querySelector('#oSubmit').textContent = post ? '후결제로 주문' : '주문 제출';
+  };
+  f.querySelectorAll('[data-pk]').forEach((b) => b.onclick = () => { pay.kind = b.dataset.pk; syncPay(); });
   f.querySelectorAll('[name=pay_method]').forEach((r) => r.onchange = syncPay); syncPay();
   f.pay_amount.oninput = () => { const d = f.pay_amount.value.replace(/\D/g, ''); f.pay_amount.value = d ? Number(d).toLocaleString('ko-KR') : ''; };
-  const keep = () => { const v = form(f); delete v.proof; Object.assign(pay, v); };
+  const keep = () => { const v = form(f); delete v.proof; Object.assign(pay, v); };   // pay.kind는 버튼으로 따로 보관
   main.querySelector('#oPrev').onclick = () => { keep(); st.oStep = 2; render(); };
   main.querySelector('#oSubmit').onclick = async (e) => {
     keep();
-    const card = pay.pay_method === 'card', file = f.proof.files[0];
-    if (!card && !String(pay.payer_name).trim()) return toast('입금자명을 입력해 주세요.', true);
-    const amt = Number(String(pay.pay_amount).replace(/\D/g, '')) || null;
-    if (!card && !amt) return toast('입금 금액을 입력해 주세요.', true);
-    if (!file) return toast(card ? '카드 전표를 올려 주세요.' : '이체 확인증을 올려 주세요.', true);
-    if (file.size > 15 * 1024 * 1024) return toast('파일은 15MB까지 올릴 수 있습니다.', true);
-    if (!card && amt !== sum.total && !confirm(`입금 금액(${nW(amt)}원)이 주문 금액(${nW(sum.total)}원)과 다릅니다. 이대로 제출할까요?`)) return;
+    const post = pay.kind === 'post', card = !post && pay.pay_method === 'card', file = post ? null : f.proof.files[0];
+    const amt = post ? null : Number(String(pay.pay_amount).replace(/\D/g, '')) || null;
+    if (!post) {
+      if (!card && !String(pay.payer_name).trim()) return toast('입금자명을 입력해 주세요.', true);
+      if (!card && !amt) return toast('입금 금액을 입력해 주세요.', true);
+      if (!file) return toast(card ? '카드 전표를 올려 주세요.' : '이체 확인증을 올려 주세요.', true);
+      if (file.size > 15 * 1024 * 1024) return toast('파일은 15MB까지 올릴 수 있습니다.', true);
+      if (!card && amt !== sum.total && !confirm(`입금 금액(${nW(amt)}원)이 주문 금액(${nW(sum.total)}원)과 다릅니다. 이대로 제출할까요?`)) return;
+    } else if (!confirm(`후결제로 주문할까요? (합계 ${nW(sum.total)}원)`)) return;
     const btn = e.target; btn.disabled = true; btn.textContent = '제출 중…';
     try {
-      const ext = (file.name.match(/\.[A-Za-z0-9]{1,8}$/) || [''])[0].toLowerCase();
-      const path = `${me.agency_code}/orders/${crypto.randomUUID()}${ext}`;
-      const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' }); if (up.error) throw up.error;
+      let path = null;
+      if (file) {
+        const ext = (file.name.match(/\.[A-Za-z0-9]{1,8}$/) || [''])[0].toLowerCase();
+        path = `${me.agency_code}/orders/${crypto.randomUUID()}${ext}`;
+        const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' }); if (up.error) throw up.error;
+      }
       const row = { agency_code: me.agency_code, items: lines.map((l) => ({ product_id: l.p.id, qty: l.q })),
         ship_name: ship.ship_name.trim(), ship_phone: ship.ship_phone, ship_phone2: ship.ship_phone2 || '', zip: ship.zip, addr1: ship.addr1, addr2: (ship.addr2 || '').trim(), ship_memo: (ship.ship_memo || '').trim(),
-        pay_method: card ? 'card' : 'bank', payer_name: card ? '' : pay.payer_name.trim(), pay_amount: card ? null : amt, pay_date: card ? null : pay.pay_date || null, proof_path: path, proof_name: file.name };
+        pay_method: post ? 'post' : card ? 'card' : 'bank', payer_name: post || card ? '' : pay.payer_name.trim(), pay_amount: post || card ? null : amt, pay_date: post || card ? null : pay.pay_date || null, proof_path: path, proof_name: file ? file.name : null };
       const { data, error } = await sb.from('orders').insert(row).select('id,total').single();
-      if (error) { await sb.storage.from(BUCKET).remove([path]); throw error; }
+      if (error) { if (path) await sb.storage.from(BUCKET).remove([path]); throw error; }
       st.oCart = {}; ordSaveCart({}); st.oShip = null; st.oPay = null; st.oStep = 1; st.oView = 'list'; bustBadges();
       toast(`주문 #${data.id} 접수 완료 — 합계 ${nW(data.total)}원`); render();
     } catch (er) { fail(er); btn.disabled = false; btn.textContent = '주문 제출'; }
@@ -5859,7 +5876,7 @@ async function viewOrdersAdmin(main) {
       <div class="ord-items">${(o.items || []).map((i) => `<div><span>${esc(i.name)}${i.spec ? ` <small class="muted">${esc(i.spec)}</small>` : ''}</span><span>${nW(i.qty)}개</span><b>${nW(i.amount)}</b></div>`).join('')}</div>
       <div class="ord-tot">합계 <b>${nW(o.total)}원</b> <small class="muted">(공급가 ${nW(o.supply)} + 부가세 ${nW(o.vat)})</small></div>
       <div class="ord-meta"><span>받는 분 ${esc(o.ship_name)} · ${esc(o.ship_phone)}${o.ship_phone2 ? ` / ${esc(o.ship_phone2)}` : ''}</span><span>[${esc(o.zip)}] ${esc(o.addr1)} ${esc(o.addr2)}${o.ship_memo ? ` · 메모: ${esc(o.ship_memo)}` : ''}</span>
-        <span>${o.pay_method === 'card' ? '신용카드' : `계좌이체 · 입금자 ${esc(o.payer_name)} · ${nW(o.pay_amount)}원 · ${esc(o.pay_date || '')}${o.pay_amount && o.pay_amount !== o.total ? ' <b class="hl">금액 다름</b>' : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
+        <span>${o.pay_method === 'post' ? '<b>후결제</b>' : o.pay_method === 'card' ? '선결제 · 신용카드' : `선결제 · 계좌이체 · 입금자 ${esc(o.payer_name)} · ${nW(o.pay_amount)}원 · ${esc(o.pay_date || '')}${o.pay_amount && o.pay_amount !== o.total ? ' <b class="hl">금액 다름</b>' : ''}`}${o.proof_path ? ` · <button type="button" class="linkish" data-pv="${esc(o.proof_path)}" data-name="${esc(o.proof_name || '증빙')}">증빙 보기</button>` : ''}</span>
         ${o.invoice_no ? `<span class="ord-inv">${esc(o.courier || '택배')} 송장번호 <b>${esc(o.invoice_no)}</b></span>` : ''}${o.admin_memo ? `<span class="muted">본사 메모: ${esc(o.admin_memo)}</span>` : ''}</div>
       <div class="ord-act">${o.status === 'submitted' ? `<button type="button" class="btn small primary" data-opaid="${o.id}">입금 확인</button>` : ''}
         ${['submitted', 'paid'].includes(o.status) ? `<button type="button" class="btn small" data-oship="${o.id}">출고 처리</button>` : ''}
@@ -5883,10 +5900,10 @@ async function viewOrdersAdmin(main) {
     try {
       const EJ = await loadExcelJS(), wb = new EJ.Workbook(), ws = wb.addWorksheet('주문');
       const cols = [['주문번호', 9], ['주문일시', 17], ['상태', 9], ['대리점코드', 9], ['대리점명', 18], ['주문자', 10], ['분류', 10], ['기종명', 22], ['규격', 14], ['수량', 7], ['단가', 11], ['금액', 12], ['주문 합계', 12],
-        ['받는 분', 10], ['연락처', 14], ['추가 연락처', 14], ['우편번호', 8], ['주소', 40], ['상세 주소', 22], ['배송 메모', 20], ['결제', 8], ['입금자', 10], ['입금액', 12], ['입금일', 11], ['택배사', 10], ['송장번호', 16]];
+        ['받는 분', 10], ['연락처', 14], ['추가 연락처', 14], ['우편번호', 8], ['주소', 40], ['상세 주소', 22], ['배송 메모', 20], ['결제', 11], ['입금자', 10], ['입금액', 12], ['입금일', 11], ['택배사', 10], ['송장번호', 16]];
       ws.columns = cols.map(([h, w]) => ({ header: h, width: w }));
       for (const o of list) for (const i of o.items || []) ws.addRow([o.id, fmt(o.created_at).slice(0, 16), ORD_ST[o.status]?.[0] || o.status, o.agency_code, agencyName(o.agency_code), o.orderer, i.category || '', i.name, i.spec || '', i.qty, i.price, i.amount, o.total,
-        o.ship_name, o.ship_phone, o.ship_phone2, o.zip, o.addr1, o.addr2, o.ship_memo, o.pay_method === 'card' ? '카드' : '이체', o.payer_name, o.pay_amount, o.pay_date || '', o.courier, o.invoice_no]);
+        o.ship_name, o.ship_phone, o.ship_phone2, o.zip, o.addr1, o.addr2, o.ship_memo, o.pay_method === 'post' ? '후결제' : o.pay_method === 'card' ? '선결제·카드' : '선결제·이체', o.payer_name, o.pay_amount, o.pay_date || '', o.courier, o.invoice_no]);
       const h = ws.getRow(1); h.font = { bold: true, color: { argb: 'FFFFFFFF' } }; h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A5F' } }; h.height = 20;
       ['K', 'L', 'M', 'W'].forEach((c) => { ws.getColumn(c).numFmt = '#,##0'; });
       ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: cols.length } };
