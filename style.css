@@ -1909,3 +1909,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .oa-c .ord-chip.wait { background: #ffedd5; color: #c2410c; }
 .oa-c .ord-meta { background: #f8fafc; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; gap: 4px; }
 .oa-c .ord-act { margin-top: 12px; }
+@media (min-width: 761px) { .oa-sum, .btn.oa-mail { max-width: 560px; } }
