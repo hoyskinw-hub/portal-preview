@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=61608d8';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b9005ce';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3118,7 +3118,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=61608d8')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=b9005ce')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3144,7 +3144,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=61608d8')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=b9005ce')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4198,7 +4198,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=61608d8'), import('./docfill.js?v=61608d8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=b9005ce'), import('./docfill.js?v=b9005ce'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4350,7 +4350,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=61608d8')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b9005ce')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5061,7 +5061,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=61608d8');
+  const V = await import('./viewer.js?v=b9005ce');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5203,7 +5203,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=61608d8');
+    const V = await import('./viewer.js?v=b9005ce');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5715,12 +5715,13 @@ async function viewOrder(main) {
 
   if (!sum.n) { st.oStep = 1; return render(); }
   const last = orders.find((o) => o.addr1) || {};
-  const ship = st.oShip || (st.oShip = { ship_name: last.ship_name || me.contact_name || '', ship_phone: last.ship_phone || me.phone || '', ship_phone2: last.ship_phone2 || '', zip: last.zip || '', addr1: last.addr1 || '', addr2: last.addr2 || '', ship_memo: '' });
+  // 처음엔 빈칸(바로 입력) — 지난 배송지는 버튼으로만 불러옴 (12/10 사용자 요청)
+  const ship = st.oShip || (st.oShip = { ship_name: '', ship_phone: '', ship_phone2: '', zip: '', addr1: '', addr2: '', ship_memo: '' });
 
   if (step === 2) {
     main.innerHTML = head + steps + `<form class="card ord-form" id="oShip" autocomplete="on">
-      <h3>배송지</h3>${last.addr1 ? '<p class="muted small">지난 주문의 배송지를 불러왔습니다. 다르면 고쳐 주세요.</p>' : ''}
-      <div class="row2"><label class="field"><span><em class="rq req">필수</em>받는 분</span><input name="ship_name" required maxlength="30" value="${esc(ship.ship_name)}" autocomplete="name"></label>
+      <div class="ord-shiphead"><h3>배송지</h3>${last.addr1 ? '<button type="button" class="btn sm" id="oLast">지난 배송지 불러오기</button>' : ''}</div>
+      <div class="row2"><label class="field"><span><em class="rq req">필수</em>받는 분</span><input name="ship_name" required maxlength="30" placeholder="받는 분 이름 또는 상호" value="${esc(ship.ship_name)}" autocomplete="name"></label>
         <label class="field"><span><em class="rq req">필수</em>연락처</span><input name="ship_phone" required inputmode="tel" maxlength="13" placeholder="010-0000-0000" value="${esc(ship.ship_phone)}" autocomplete="tel"></label></div>
       <label class="field"><span><em class="rq opt">선택</em>추가 연락처</span><input name="ship_phone2" inputmode="tel" maxlength="13" value="${esc(ship.ship_phone2)}"></label>
       <div class="field"><span><em class="rq req">필수</em>주소</span>
@@ -5735,7 +5736,9 @@ async function viewOrder(main) {
     const keep = () => Object.assign(ship, form(f));
     f.querySelectorAll('[name=ship_phone],[name=ship_phone2]').forEach((i) => i.oninput = () => { i.value = phoneF(i.value); });
     const pick = () => addrSearch(({ zip, addr1 }) => { f.zip.value = zip; f.addr1.value = addr1; f.addr2.focus(); keep(); });
-    main.querySelector('#oAddr').onclick = pick; f.addr1.onclick = () => { if (!f.addr1.value) pick(); };
+    main.querySelector('#oAddr').onclick = pick; f.addr1.onclick = pick; f.zip.onclick = pick;
+    const lb = main.querySelector('#oLast');
+    if (lb) lb.onclick = () => { for (const k of ['ship_name', 'ship_phone', 'ship_phone2', 'zip', 'addr1', 'addr2']) f[k].value = last[k] || ''; keep(); };
     main.querySelector('#oPrev').onclick = () => { keep(); st.oStep = 1; render(); };
     main.querySelector('#oNext').onclick = () => {
       keep();
