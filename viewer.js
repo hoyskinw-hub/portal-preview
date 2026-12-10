@@ -1,10 +1,10 @@
 // =====================================================================
 //  첨부파일 뷰어: 엑셀(서식 그대로) · PDF 첫 페이지 썸네일
 // =====================================================================
-const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+const EXCELJS_URL = new URL('./vendor/exceljs.min.js', import.meta.url).href;
 const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
-const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs';
-const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+const PDFJS_URL = new URL('./vendor/pdf.min.mjs', import.meta.url).href;
+const PDFJS_WORKER = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 
 const MAX_ROWS = 500, MAX_COLS = 60;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

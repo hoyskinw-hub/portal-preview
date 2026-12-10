@@ -1,7 +1,7 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { marked } from 'https://esm.sh/marked@12.0.2';
-import DOMPurify from 'https://esm.sh/dompurify@3.1.6';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=df96ed2';
+import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
+import { marked } from './vendor/marked.js';
+import DOMPurify from './vendor/purify.js';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=4f38176';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -52,6 +52,8 @@ const pinLabel = (n) => n.pin_until ? ` · ~${Number(n.pin_until.slice(5, 7))}/$
 const sortNotices = (list) => list.sort((a, b) => (pinActive(b) - pinActive(a)) || b.created_at.localeCompare(a.created_at));
 
 // ---------------- 유틸 ----------------
+// 검색어를 DB 필터 문법에 넣기 전에 특수문자(쉼표·괄호 등)를 공백으로 — 필터 조작 방지
+const pgq = (s) => String(s || '').replace(/[,()*%\\:."']/g, ' ').trim().slice(0, 60);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (d) => { if (!d) return '-'; const t = new Date(d); const p = (n) => String(n).padStart(2, '0');
   return `${t.getFullYear()}.${p(t.getMonth() + 1)}.${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`; };
@@ -1095,7 +1097,7 @@ async function viewBoard(main) {
   let q = sb.from('posts').select('*, comments(author_role,created_at), files(count)').eq('agency_code', st.agency)
     .order('last_activity', { ascending: false }).limit(200);
   if (st.filter !== 'all') q = q.eq('kind', st.filter);
-  if (st.q) q = q.or(`title.ilike.%${st.q}%,body.ilike.%${st.q}%`);
+  if (st.q) { const k = pgq(st.q); q = q.or(`title.ilike.%${k}%,body.ilike.%${k}%`); }
   const { data: posts, error } = await q; if (error) throw error;
   const reads = await readMap(posts.map((p) => p.id));
   main.innerHTML = `
@@ -1113,7 +1115,7 @@ async function viewBoard(main) {
 async function viewInbox(main) {
   let iq = sb.from('posts').select('*, comments(author_role,created_at), files(count)')
     .eq('kind', 'question').order('last_activity', { ascending: false }).limit(100);
-  if (st.q) iq = iq.or(`title.ilike.%${st.q}%,body.ilike.%${st.q}%`);
+  if (st.q) { const k = pgq(st.q); iq = iq.or(`title.ilike.%${k}%,body.ilike.%${k}%`); }
   const { data: posts, error } = await iq;
   if (error) throw error;
   const reads = await readMap(posts.map((p) => p.id));
@@ -1900,7 +1902,7 @@ async function viewNotices(main) {
   if (st.noticeId) return viewNotice(main);
   let q = sb.from('notices').select('id,title,body,pinned,pin_until,author_name,created_at,common_files(count)')
     .order('created_at', { ascending: false }).limit(300);
-  if (st.q) q = q.or(`title.ilike.%${st.q}%,body.ilike.%${st.q}%`);
+  if (st.q) { const k = pgq(st.q); q = q.or(`title.ilike.%${k}%,body.ilike.%${k}%`); }
   const { data: list, error } = await q; if (error) throw error;
   sortNotices(list);
   main.innerHTML = `<div class="bar"><h2>공지사항</h2>${searchBox('공지 검색')}<div class="grow"></div>
@@ -2848,7 +2850,7 @@ const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" f
 let nsExcelJS = null;
 const loadExcelJS = () => nsExcelJS ||= new Promise((ok, no) => {
   if (window.ExcelJS) return ok(window.ExcelJS);
-  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  const s = document.createElement('script'); s.src = 'vendor/exceljs.min.js';
   s.onload = () => ok(window.ExcelJS); s.onerror = () => { nsExcelJS = null; no(new Error('엑셀 도구를 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.')); };
   document.head.appendChild(s);
 });
@@ -3111,7 +3113,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=df96ed2')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=4f38176')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3137,7 +3139,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=df96ed2')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=4f38176')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3252,7 +3254,7 @@ async function viewSearch(main) {
     sb.from('notices').select('id,title,created_at,pinned,pin_until').or(like).order('created_at', { ascending: false }).limit(30),
     menuOn('library') ? Promise.all([loadLib(), loadLibIndex()]).then(([lib, idx]) => ({ data: libFind(lib, idx, q).rows.slice(0, 30).map((r) => ({ ...r.p, spot: r.spots[0] })) })) : { data: [] },
     sb.from('posts').select('id,title,kind,agency_code,last_activity').or(like).order('last_activity', { ascending: false }).limit(50),
-    sb.from('faqs').select('id,question,category').or(`question.ilike.%${q}%,answer.ilike.%${q}%`).limit(30),
+    sb.from('faqs').select('id,question,category').or(`question.ilike.%${pgq(q)}%,answer.ilike.%${pgq(q)}%`).limit(30),
   ]).then((r) => { [n, p, b, fq] = r; return r; }).catch((e) => { throw e; });
   for (const r of [n, p, b, fq]) if (r.error) throw r.error;
   const total = (menuOn('notices') ? n.data.length : 0) + (menuOn('library') ? p.data.length : 0) + (menuOn('board') ? b.data.length : 0) + (menuOn('faq') ? fq.data.length : 0);
@@ -4190,8 +4192,8 @@ function docChip(st2, editable) {
 let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
-    const [pl, fk, pf, df, font] = await Promise.all([import('https://esm.sh/pdf-lib@1.17.1'), import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
-      import('./pdffill.js?v=df96ed2'), import('./docfill.js?v=df96ed2'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+    const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
+      import('./pdffill.js?v=4f38176'), import('./docfill.js?v=4f38176'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4291,8 +4293,9 @@ function printGuide(html, info) {
     @page{size:A4;margin:14mm}body{font-family:'Malgun Gothic',sans-serif;font-size:11.5px;color:#000}h1{font-size:18px;text-align:center;margin:0 0 10px}
     table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}td.c{text-align:center;white-space:nowrap}
     ul{margin:0;padding-left:16px}.sg-key{display:flex;gap:14px;margin-bottom:8px;font-size:11px}.hint{font-size:11px;margin-top:8px}.tool{text-align:center;margin:8px}@media print{.tool{display:none}}</style></head>
-    <body><div class="tool"><button onclick="print()">인쇄</button></div><h1>날인 가이드 — ${esc(info.agency || '')}</h1>${html}</body></html>`);
+    <body><div class="tool"><button type="button" class="pr-btn">인쇄</button></div><h1>날인 가이드 — ${esc(info.agency || '')}</h1>${html}</body></html>`);
   w.document.close();
+  w.document.querySelector('.pr-btn')?.addEventListener('click', () => w.print());   // 인라인 onclick 대신 (보안 정책 CSP)
 }
 // 애니메이션 날인 가이드: 실제로 만들어질 PDF 쪽 위에 도장이 찍히는 모습을 단계별로 보여준다
 async function guideSlides(info, app) {
@@ -4342,7 +4345,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=df96ed2')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=4f38176')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4493,7 +4496,7 @@ function printMailList(info, app, received = null) {
     table.l{width:100%;border-collapse:collapse}table.l th,table.l td{border:1px solid #000;padding:5px 7px}table.l th{background:#eee}
     .c{text-align:center;width:40px}tr.g td{background:#f4f4f4;font-weight:700}small{border:1px solid #c00;color:#c00;border-radius:3px;padding:0 3px;font-size:10px}
     .to{margin-top:14px;border:2px solid #000;padding:10px 12px;line-height:1.7}.tool{text-align:center;margin:10px}@media print{.tool{display:none}}</style></head><body>
-    <div class="tool"><button onclick="print()">인쇄</button></div>
+    <div class="tool"><button type="button" class="pr-btn">인쇄</button></div>
     <h1>대리점 개설 원본 서류 발송 목록</h1>
     <table class="info"><tr><th>상호</th><td>${esc(info.agency || '')}</td><th>대표자</th><td>${esc(info.rep || '')}</td></tr>
       <tr><th>사업자번호</th><td>${esc(info.bizno || '')}</td><th>신청번호</th><td>${app.id} (${esc(info.corp_type || '')}사업자)</td></tr></table>
@@ -4501,6 +4504,7 @@ function printMailList(info, app, received = null) {
     <div class="to"><b>보내실 곳</b><br>${esc(obMailTo())}<br>※ 개인정보가 포함된 서류(신분증·등본·인감증명서 등)는 파트너센터에 올리지 말고 이 목록과 함께 우편으로만 보내 주세요.<br>※ 계약서는 보관용 부수 모두 첫 장 계인, 쪽 사이 간인, 서명란 날인을 해 주세요. 본사 날인 후 대리점(·연대보증인) 보관용을 돌려드립니다.</div>
     </body></html>`);
   w.document.close();
+  w.document.querySelector('.pr-btn')?.addEventListener('click', () => w.print());   // 인라인 onclick 대신 (보안 정책 CSP)
 }
 
 // ---------- 기본 정보 입력 화면 ----------
@@ -5052,7 +5056,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=df96ed2');
+  const V = await import('./viewer.js?v=4f38176');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5194,7 +5198,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=df96ed2');
+    const V = await import('./viewer.js?v=4f38176');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

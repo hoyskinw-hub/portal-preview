@@ -1,3 +1,5 @@
+// 다른 사이트가 이 화면을 몰래 액자(iframe)로 띄워 클릭을 유도하는 공격(클릭재킹) 막기
+if (window.top !== window.self) { try { window.top.location = window.self.location.href; } catch (e) { document.documentElement.style.display = 'none'; } }
 // ============================================================
 //  사이트 설정 — Supabase 대시보드 > Project Settings > API 에서 복사
 //  (anon public 키는 공개돼도 되는 키입니다. service_role 키는 절대 여기에 넣지 마세요)
