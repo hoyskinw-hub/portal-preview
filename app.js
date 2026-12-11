@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c7396d8';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=5a205a5';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -263,7 +263,7 @@ function renderAuth(mode) {
         <p class="rq-legend"><em class="rq req">필수</em> 꼭 입력 · <em class="rq opt">선택</em> 비워도 됨</p></div>
       <div class="row2">
         <label class="field"><span>대리점명</span><input type="text" name="requested_name" required></label>
-        <label class="field"><span>대리점 코드 <small class="code-req">(직원은 필수)</small></span><input type="text" name="requested_code" inputmode="numeric" required></label>
+        <label class="field"><span>대리점 코드 <small class="code-req"></small></span><input type="text" name="requested_code" inputmode="numeric" required></label>
       </div>
       <div class="row2">
         <label class="field"><span class="nm-lbl">직원명 <small>(본인 이름)</small></span><input type="text" name="contact_name" required autocomplete="off" placeholder="가입하는 분의 실명"></label>
@@ -296,8 +296,8 @@ function renderAuth(mode) {
     app.querySelector('.code-req').textContent = r === 'staff' ? '(직원은 필수)' : r === 'prospect' ? '(없으면 비움)' : '(아시면)';
     app.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
     const sr = app.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
-    app.querySelector('[name=requested_code]').required = r === 'staff';
-    app.querySelector('.code-req').textContent = r === 'staff' ? '' : r === 'prospect' ? '(없으면 비움)' : '(아시면 적어 주세요)';
+    app.querySelector('[name=requested_code]').required = r !== 'prospect';
+    app.querySelector('.code-req').textContent = r === 'prospect' ? '(없으면 비움)' : '';
     markReq();
   });
   // 칸마다 [필수]/[선택] 표시 — 구분(대표자·직원·신규)에 따라 바뀌는 칸도 같이 갱신
@@ -323,7 +323,7 @@ function renderAuth(mode) {
       } else if (mode === 'signup') {
         if (v.password !== v.password2) throw new Error('비밀번호 확인이 일치하지 않습니다.');
         if (!v.privacy) throw new Error('개인정보 수집·이용에 동의해야 가입할 수 있습니다.');
-        if (v.requested_role === 'staff' && !v.requested_code.trim()) throw new Error('직원은 대리점 코드를 입력해야 대표자가 승인할 수 있습니다. 코드는 대표자에게 확인하세요.');
+        if (v.requested_role !== 'prospect' && !v.requested_code.trim()) throw new Error(v.requested_role === 'staff' ? '직원은 대리점 코드를 입력해야 대표자가 승인할 수 있습니다. 코드는 대표자에게 확인하세요.' : '대리점 코드를 입력해 주세요. 아직 코드가 없으면 [신규 대리점]으로 신청하세요.');
         const { data, error } = await sb.auth.signUp({
           email: v.email, password: v.password,
           options: { emailRedirectTo: location.origin + location.pathname,
@@ -431,10 +431,10 @@ function renderReapply() {
   const sync = () => {
     const r = f.querySelector('[name=requested_role]:checked').value;
     f.querySelector('.seg-hint').textContent = r === 'owner' ? '대표자는 본사 담당자가 확인 후 승인합니다.' : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 신청하면 바로 개설 서류를 작성할 수 있습니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
-    f.querySelector('.code-req').textContent = r === 'staff' ? '' : r === 'prospect' ? '(없으면 비움)' : '(아시면 적어 주세요)';
+    f.querySelector('.code-req').textContent = r === 'prospect' ? '(없으면 비움)' : '';
     f.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
     const sr = f.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
-    f.requested_code.required = r === 'staff';
+    f.requested_code.required = r !== 'prospect';
     f.querySelectorAll('.field').forEach((fl) => {
       const inp = fl.querySelector('input:not([type=radio])'), sp = fl.querySelector(':scope > span'); if (!inp || !sp) return;
       sp.querySelector('.rq')?.remove(); sp.insertAdjacentHTML('afterbegin', inp.required ? '<em class="rq req">필수</em>' : '<em class="rq opt">선택</em>');
@@ -1364,11 +1364,18 @@ async function viewHqMap(main) {
 }
 
 async function viewUsers(main) {
-  const { data: users, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false });
+  const [{ data: users, error }, dir] = await Promise.all([
+    sb.from('profiles').select('*').order('created_at', { ascending: false }),
+    isSuper() ? sb.from('agency_directory').select('code,name') : Promise.resolve({ data: [] }),
+  ]);
   if (error) throw error;
-  const opts = (sel) => `<option value="">— 대리점 선택 —</option>` + agencies.map((a) => `<option value="${esc(a.code)}" ${a.code === sel ? 'selected' : ''}>${esc(a.code)} · ${esc(a.name)}</option>`).join('');
-  const guess = (u) => agencies.find((a) => a.code === (u.requested_code || '').trim())?.code
-    || agencies.find((a) => u.requested_name && (a.name.replace(/㈜|\(주\)|주식회사|\s/g, '').includes(u.requested_name.replace(/㈜|\(주\)|주식회사|\s/g, ''))))?.code || '';
+  // 총관리자: 포털에 아직 없는 대리점도 전사 코드표(agency_directory)에서 골라 연결 → 승인 때 포털 대리점으로 자동 추가
+  const have = new Set(agencies.map((a) => a.code));
+  const pickList = [...agencies, ...(dir.data || []).filter((d) => !have.has(d.code)).map((d) => ({ code: d.code, name: d.name, fromDir: true }))]
+    .sort((x, y) => (Number(x.code) || 1e9) - (Number(y.code) || 1e9) || String(x.code).localeCompare(String(y.code)));
+  const opts = (sel) => `<option value="">— 대리점 선택 —</option>` + pickList.map((a) => `<option value="${esc(a.code)}" ${a.code === sel ? 'selected' : ''}>${esc(a.code)} · ${esc(a.name)}</option>`).join('');
+  const guess = (u) => pickList.find((a) => a.code === (u.requested_code || '').trim())?.code
+    || pickList.find((a) => u.requested_name && (a.name.replace(/㈜|\(주\)|주식회사|\s/g, '').includes(u.requested_name.replace(/㈜|\(주\)|주식회사|\s/g, ''))))?.code || '';
   const pending = users.filter((u) => u.status === 'pending');
   const approved = users.filter((u) => u.status === 'approved' && u.role === 'agency');
   const rejected = users.filter((u) => u.status === 'rejected');
@@ -1420,6 +1427,12 @@ async function viewUsers(main) {
       patch = { status: 'rejected', role: 'agency', agency_code: null };
     } else if (act === 'approve' || act === 'move') {
       if (!code) return toast('연결할 대리점을 선택하세요.', true);
+      const nw = pickList.find((a) => a.code === code && a.fromDir);
+      if (nw) { // 포털에 처음 들어오는 대리점: 전사 코드표 이름으로 대리점 등록
+        const { error: ae } = await sb.from('agencies').upsert({ code: nw.code, name: nw.name }, { onConflict: 'code', ignoreDuplicates: true });
+        if (ae) return fail(ae);
+        agencies.push({ code: nw.code, name: nw.name });
+      }
       patch = { status: 'approved', role: 'agency', agency_code: code, agency_role: rl === 'owner' ? 'owner' : 'staff' };
     } else {
       if (!confirm('이 사용자의 이용을 막을까요?')) return;
@@ -3132,7 +3145,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=c7396d8')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=5a205a5')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3158,7 +3171,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=c7396d8')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=5a205a5')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4212,7 +4225,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=c7396d8'), import('./docfill.js?v=c7396d8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=5a205a5'), import('./docfill.js?v=5a205a5'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4364,7 +4377,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c7396d8')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=5a205a5')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5075,7 +5088,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=c7396d8');
+  const V = await import('./viewer.js?v=5a205a5');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5217,7 +5230,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=c7396d8');
+    const V = await import('./viewer.js?v=5a205a5');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
