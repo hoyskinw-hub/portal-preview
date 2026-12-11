@@ -1968,3 +1968,16 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .oa-tile.un.on { background: #fff4e8; box-shadow: none; } .oa-tile.ok.on { background: #e9f8f0; box-shadow: none; }
 .oa-tile b { letter-spacing: -.02em; }
 .bell { background: #f2f4f6; border-color: transparent; }
+/* 홈: 커넥트 순위 아래 '오늘의 업계 뉴스' (12/11) */
+.h-rcol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.h-rcol .h-sec { margin-top: 0; }
+.h-news { margin: 0; padding: 16px 18px; }
+.h-news .h-box-head { margin-bottom: 6px; }
+.hn-list { list-style: none; margin: 0; padding: 0; counter-reset: hn; }
+.hn-list li { counter-increment: hn; border-top: 1px solid #f2f4f6; }
+.hn-list li:first-child { border-top: 0; }
+.hn-list a { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; padding: 10px 0; color: inherit; text-decoration: none; }
+.hn-list a::before { content: counter(hn); grid-row: 1 / span 2; font-weight: 800; color: var(--brand); font-size: 14px; line-height: 1.45; }
+.hn-list b { font-weight: 600; font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hn-list small { color: #8b95a1; font-size: 12px; margin-top: 3px; }
+.hn-list a:hover b { color: var(--brand-dark); text-decoration: underline; }
