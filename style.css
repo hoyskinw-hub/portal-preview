@@ -1968,16 +1968,26 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .oa-tile.un.on { background: #fff4e8; box-shadow: none; } .oa-tile.ok.on { background: #e9f8f0; box-shadow: none; }
 .oa-tile b { letter-spacing: -.02em; }
 .bell { background: #f2f4f6; border-color: transparent; }
-/* 홈 맨 위 '업계 뉴스' 롤링 (12/11) — 두 줄(제목 / 언론사·시간)이 4초마다 위로 넘어감 */
-.h-ticker { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; }
-.nt-tag { flex: none; font-size: 12px; font-weight: 700; color: var(--brand-dark); background: var(--brand-soft); padding: 5px 9px; border-radius: 8px; }
-.nt-view { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
-.nt-track { will-change: transform; }
-.nt-item { display: flex; flex-direction: column; justify-content: center; height: 44px; color: inherit; text-decoration: none; min-width: 0; }
-.nt-item b { font-size: 14px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-item small { font-size: 12px; color: #8b95a1; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 홈 맨 위 '업계 뉴스' 전광판 (12/11) — 한 줄로 오른쪽→왼쪽 계속 흐름, 누르면 상세 창 */
+.h-ticker { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; margin: 0 0 14px; overflow: hidden; }
+.nt-tag { flex: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--brand-dark); background: var(--brand-soft); border: 0; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+.nt-view { flex: 1; min-width: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+.nt-run { display: inline-flex; align-items: center; white-space: nowrap; will-change: transform; }
+.h-ticker.go .nt-run { animation: ntMove 40s linear infinite; }
+.h-ticker:hover .nt-run, .h-ticker:focus-within .nt-run, .h-ticker:active .nt-run { animation-play-state: paused; }
+.nt-dup { display: inline-flex; align-items: center; }
+@keyframes ntMove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.nt-item { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; background: none; border: 0; padding: 4px 0; color: var(--ink); cursor: pointer; }
+.nt-item b { font-size: 14px; font-weight: 600; }
+.nt-item small { font-size: 12px; color: #8b95a1; }
 .nt-item:hover b { color: var(--brand-dark); text-decoration: underline; }
-.nt-dots { flex: none; display: flex; gap: 4px; }
-.nt-dots i { width: 5px; height: 5px; border-radius: 50%; background: #d1d6db; }
-.nt-dots i.on { background: var(--brand); }
-@media (max-width: 600px) { .nt-dots { display: none; } .h-ticker { padding: 9px 12px; gap: 10px; } }
+.nt-sep { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: #c9cfd6; margin: 0 16px; }
+@media (prefers-reduced-motion: reduce) { .h-ticker.go .nt-run { animation: none; } .nt-view { overflow-x: auto; } }
+.nd-list { list-style: none; margin: 4px 0 10px; padding: 0; counter-reset: nd; max-height: 60vh; overflow: auto; }
+.nd-list li { counter-increment: nd; padding: 12px 2px; border-top: 1px solid #f2f4f6; }
+.nd-list li:first-child { border-top: 0; }
+.nd-list li.on { background: var(--brand-soft); border-radius: 10px; padding: 12px 10px; }
+.nd-list b { display: block; font-size: 15px; line-height: 1.45; }
+.nd-list b::before { content: counter(nd) '. '; color: var(--brand); }
+.nd-list small { display: block; color: #8b95a1; font-size: 12px; margin: 3px 0 6px; }
+.nd-list p { margin: 0 0 8px; font-size: 13.5px; color: #4e5968; line-height: 1.55; }

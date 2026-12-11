@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=9d5b44a';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b648e2b';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3145,7 +3145,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=9d5b44a')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=b648e2b')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3171,7 +3171,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=9d5b44a')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=b648e2b')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3745,34 +3745,30 @@ function markSeen(keys) {
   const s = seenSet(); keys.forEach((k) => s.add(k));
   safeLS.set(seenKeyOf(), JSON.stringify([...s].slice(-400)));
 }
-// 홈 맨 위: 오늘의 업계 뉴스 — 두 줄(제목 / 언론사·시간)이 위로 넘어가며 차례로 보임. 누르면 원문(새 창)
+// 홈 맨 위: 오늘의 업계 뉴스 — 한 줄로 오른쪽→왼쪽 계속 흐름(전광판). 누르면 상세 창(요약·원문 보기)
 const newsAgo = (t) => { if (!t) return ''; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 60 ? `${Math.max(1, m)}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
+const newsUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
 function newsTicker(list) {
   if (!list.length) return '';
-  const safe = (u) => (/^https?:\/\//i.test(u) ? u : '#');
-  const item = (n, i) => `<a class="nt-item" href="${esc(safe(n.link))}" target="_blank" rel="noopener noreferrer" tabindex="${i ? -1 : 0}">
-      <b>${esc(n.title)}</b><small>${esc(n.source || '')}${n.source && n.pub_at ? ' · ' : ''}${esc(newsAgo(n.pub_at))}</small></a>`;
-  // 마지막에 첫 기사를 한 번 더 붙여 끊김 없이 처음으로 돌아가게
-  return `<section class="h-ticker" aria-label="오늘의 업계 뉴스"><span class="nt-tag">업계 뉴스</span>
-    <div class="nt-view"><div class="nt-track">${[...list, list[0]].map(item).join('')}</div></div>
-    <span class="nt-dots">${list.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</span></section>`;
+  const run = list.map((n, i) => `<button type="button" class="nt-item" data-ni="${i}"><b>${esc(n.title)}</b><small>${esc(n.source || '')}</small></button>`).join('<span class="nt-sep" aria-hidden="true"></span>');
+  // 같은 줄을 두 번 이어 붙여 끊김 없이 흐르게 (두 번째 줄은 화면 읽기 프로그램에서 숨김)
+  return `<section class="h-ticker" aria-label="오늘의 업계 뉴스"><button type="button" class="nt-tag" data-ni="0">업계 뉴스</button>
+    <div class="nt-view"><div class="nt-run">${run}<span class="nt-sep" aria-hidden="true"></span><span class="nt-dup" aria-hidden="true">${run}<span class="nt-sep"></span></span></div></div></section>`;
 }
-function bindNewsTicker(root) {
+function newsDetail(list, at = 0) {
+  const w = modal('오늘의 업계 뉴스', `<ol class="nd-list">${list.map((n, i) => `<li class="${i === at ? 'on' : ''}">
+      <b>${esc(n.title)}</b><small>${esc(n.source || '')}${n.source && n.pub_at ? ' · ' : ''}${esc(newsAgo(n.pub_at))}</small>
+      ${n.summary ? `<p>${esc(n.summary)}</p>` : ''}<a class="btn small" href="${esc(newsUrl(n.link))}" target="_blank" rel="noopener noreferrer">원문 보기 ›</a></li>`).join('')}</ol>
+    <p class="hint">네이버 뉴스 검색으로 매일 아침 자동으로 골라 보여 드립니다. 기사 내용은 각 언론사에 있습니다.</p>`, async () => {}, '닫기');
+  w.querySelector('[data-x]')?.remove();
+  setTimeout(() => w.querySelector('.nd-list li.on')?.scrollIntoView({ block: 'nearest' }), 0);
+}
+function bindNewsTicker(root, list) {
   const box = root.querySelector('.h-ticker'); if (!box) return;
-  const track = box.querySelector('.nt-track'), items = [...track.children], n = items.length - 1, dots = [...box.querySelectorAll('.nt-dots i')];
-  if (n < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let i = 0, hold = false;
-  box.onmouseenter = () => { hold = true; }; box.onmouseleave = () => { hold = false; };
-  box.addEventListener('focusin', () => { hold = true; }); box.addEventListener('focusout', () => { hold = false; });
-  const step = () => {
-    if (!box.isConnected) return clearInterval(tm);   // 다른 메뉴로 가면 멈춤
-    if (hold || document.hidden) return;
-    i++; track.style.transition = 'transform .5s ease'; track.style.transform = `translateY(-${i * (items[0].offsetHeight || 44)}px)`;
-    dots.forEach((d, k) => d.classList.toggle('on', k === i % n));
-    items.forEach((a, k) => { a.tabIndex = k === i % n ? 0 : -1; });
-    if (i === n) setTimeout(() => { track.style.transition = 'none'; track.style.transform = 'translateY(0)'; i = 0; }, 520);
-  };
-  const tm = setInterval(step, 4000);
+  box.querySelectorAll('[data-ni]').forEach((b) => { b.onclick = () => newsDetail(list, +b.dataset.ni); });
+  const runEl = box.querySelector('.nt-run');
+  // 속도: 초당 약 45px — 글 길이와 상관없이 같은 빠르기
+  requestAnimationFrame(() => { const w = runEl.scrollWidth / 2; runEl.style.animationDuration = `${Math.max(12, Math.round(w / 45))}s`; box.classList.add('go'); });
 }
 
 async function viewHome(main, { pendingCnt }) {
@@ -3799,7 +3795,7 @@ async function viewHome(main, { pendingCnt }) {
     menuOn('library') ? sb.from('naver_features').select('id,kind,title,body,version,released,created_at,auto').in('kind', ['update', 'notice']).order('released', { ascending: false, nullsFirst: false }).limit(6) : z,
     loadPolicy(),
     // 오늘의 업계 뉴스 (v46, 매일 아침 자동 수집) — 공개 뉴스라 모두 같은 내용
-    sb.from('industry_news').select('day,rank,title,link,source,pub_at').order('day', { ascending: false }).order('rank').limit(8),
+    sb.from('industry_news').select('day,rank,title,link,source,pub_at,summary').order('day', { ascending: false }).order('rank').limit(8),
   ]);
   const newsDay = newsR?.data?.[0]?.day, news = newsDay ? newsR.data.filter((x) => x.day === newsDay).slice(0, 4) : [];
   let rkOn = false;
@@ -3896,7 +3892,7 @@ async function viewHome(main, { pendingCnt }) {
 
     ${!menuOn('library') ? '' : `<section class="h-sec"><div class="h-box-head"><h3>자료실 바로가기</h3></div>
       <div class="h-cats">${tops.map((c, i) => `<button class="h-cat" data-cat="${c.id}">${numBadge(i + 1)}${esc(c.name)}</button>`).join('')}</div></section>`}`;
-  bindNewsTicker(main);
+  bindNewsTicker(main, news);
 
   const go = (patch) => { resetView(); Object.assign(st, { q: '', filter: 'all', libCat: null, libPage: null, libQ: '' }, patch); window.scrollTo(0, 0); render(); };
   bindRank(main);
@@ -4259,7 +4255,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=9d5b44a'), import('./docfill.js?v=9d5b44a'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=b648e2b'), import('./docfill.js?v=b648e2b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4411,7 +4407,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=9d5b44a')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b648e2b')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5122,7 +5118,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=9d5b44a');
+  const V = await import('./viewer.js?v=b648e2b');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5264,7 +5260,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=9d5b44a');
+    const V = await import('./viewer.js?v=b648e2b');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
