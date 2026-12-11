@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=bd93e3b';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=c7396d8';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3132,7 +3132,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=bd93e3b')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=c7396d8')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3158,7 +3158,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=bd93e3b')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=c7396d8')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4212,7 +4212,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=bd93e3b'), import('./docfill.js?v=bd93e3b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=c7396d8'), import('./docfill.js?v=c7396d8'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4364,7 +4364,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=bd93e3b')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=c7396d8')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5075,7 +5075,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=bd93e3b');
+  const V = await import('./viewer.js?v=c7396d8');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5217,7 +5217,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=bd93e3b');
+    const V = await import('./viewer.js?v=c7396d8');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
@@ -5727,12 +5727,13 @@ async function viewOrder(main) {
       const lab = segs.join(' + '), dup = { Black: '블랙', White: '화이트' }[p.spec];
       return [mem, lab, p.spec && !(dup && segs.length === 1 && lab.endsWith(dup)) ? p.spec : ''].filter(Boolean).join(' · ');
     };
-    const price = (g) => { const ps = [...new Set(g.items.map((x) => x.price))]; return ps.length === 1 ? `${nW(ps[0])}원` : `${nW(Math.min(...ps))}원~`; };
-    const vatTxt = (p) => p.vat_included ? '부가세 포함' : '부가세 별도';
+    const won = (v) => (Number(v) ? `${nW(v)}원` : '무상');
+    const price = (g) => { const ps = [...new Set(g.items.map((x) => x.price))]; return ps.length === 1 ? won(ps[0]) : `${won(Math.min(...ps))}~`; };
+    const vatTxt = (p) => (!Number(p.price) ? '0원' : p.vat_included ? '부가세 포함' : '부가세 별도');
     const qtyBox = (p) => `<div class="qty"><button type="button" data-q="-1" aria-label="빼기">−</button><input type="number" inputmode="numeric" min="0" max="${p.max_qty}" value="${cart[p.id] || 0}" aria-label="${esc(p.name)} 수량"><button type="button" data-q="1" aria-label="더하기">+</button></div>`;
     const one = (g) => { const p = g.items[0]; return `<div class="ord-p ${cart[p.id] ? 'sel' : ''}" data-p="${p.id}">
         <div class="ord-pn"><b>${esc(p.name)}</b>${p.spec ? `<small>${esc(p.spec)}</small>` : ''}</div>
-        <div class="ord-pp"><b>${nW(p.price)}원</b><small>${vatTxt(p)}</small></div>${qtyBox(p)}</div>`; };
+        <div class="ord-pp"><b>${won(p.price)}</b><small>${vatTxt(p)}</small></div>${qtyBox(p)}</div>`; };
     const multi = (g) => { const diff = new Set(g.items.map((x) => x.price)).size > 1, lo = Math.min(...g.items.map((x) => x.price));
       g.items.sort((a, b) => memOf(a.name).localeCompare(memOf(b.name)) || (a.sort - b.sort)); return `<div class="ord-p ord-g ${g.items.some((x) => cart[x.id]) ? 'sel' : ''}">
         <div class="ord-gh"><div class="ord-pn"><b>${esc(g.title)}</b><small>색상·옵션 ${g.items.length}가지 — 체크해서 고르세요</small></div>
