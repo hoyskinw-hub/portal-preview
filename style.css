@@ -1968,16 +1968,16 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .oa-tile.un.on { background: #fff4e8; box-shadow: none; } .oa-tile.ok.on { background: #e9f8f0; box-shadow: none; }
 .oa-tile b { letter-spacing: -.02em; }
 .bell { background: #f2f4f6; border-color: transparent; }
-/* 홈: 커넥트 순위 아래 '오늘의 업계 뉴스' (12/11) */
-.h-rcol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.h-rcol .h-sec { margin-top: 0; }
-.h-news { margin: 0; padding: 16px 18px; }
-.h-news .h-box-head { margin-bottom: 6px; }
-.hn-list { list-style: none; margin: 0; padding: 0; counter-reset: hn; }
-.hn-list li { counter-increment: hn; border-top: 1px solid #f2f4f6; }
-.hn-list li:first-child { border-top: 0; }
-.hn-list a { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; padding: 10px 0; color: inherit; text-decoration: none; }
-.hn-list a::before { content: counter(hn); grid-row: 1 / span 2; font-weight: 800; color: var(--brand); font-size: 14px; line-height: 1.45; }
-.hn-list b { font-weight: 600; font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hn-list small { color: #8b95a1; font-size: 12px; margin-top: 3px; }
-.hn-list a:hover b { color: var(--brand-dark); text-decoration: underline; }
+/* 홈 맨 위 '업계 뉴스' 롤링 (12/11) — 두 줄(제목 / 언론사·시간)이 4초마다 위로 넘어감 */
+.h-ticker { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; }
+.nt-tag { flex: none; font-size: 12px; font-weight: 700; color: var(--brand-dark); background: var(--brand-soft); padding: 5px 9px; border-radius: 8px; }
+.nt-view { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
+.nt-track { will-change: transform; }
+.nt-item { display: flex; flex-direction: column; justify-content: center; height: 44px; color: inherit; text-decoration: none; min-width: 0; }
+.nt-item b { font-size: 14px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-item small { font-size: 12px; color: #8b95a1; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-item:hover b { color: var(--brand-dark); text-decoration: underline; }
+.nt-dots { flex: none; display: flex; gap: 4px; }
+.nt-dots i { width: 5px; height: 5px; border-radius: 50%; background: #d1d6db; }
+.nt-dots i.on { background: var(--brand); }
+@media (max-width: 600px) { .nt-dots { display: none; } .h-ticker { padding: 9px 12px; gap: 10px; } }
