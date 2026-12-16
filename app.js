@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b648e2b';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=1e5b639';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -137,9 +137,54 @@ async function ensurePrivacy(user) {
 }
 
 let booted = false, hqBound = false, hqOutside = () => {};
+const salesToken = new URLSearchParams(location.search).get('sales');
+let salesName = '';
+async function resolveSales() {
+  if (salesToken === null) return;
+  if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(salesToken)) {
+    const { data, error } = await sb.rpc('sales_link_name', { p_token: salesToken });
+    if (!error && data) { salesName = data; return; }
+  }
+  throw new Error('가입 링크를 확인할 수 없습니다. 담당자에게 새 링크를 요청하세요.');
+}
+function salesHint() {
+  return salesName ? '영업담당자 · ' + esc(salesName) : '담당자 배정 대기 · 가입 후 서류 작성은 가능하며, 배정 후 제출할 수 있습니다.';
+}
+async function shareSales(rotate = false) {
+  if (rotate && !confirm('기존 링크와 QR코드가 중지됩니다. 새로 발급할까요?')) return;
+  const {data, error} = await sb.rpc('sales_link', {p_rotate:rotate});
+  if (error || !data) return fail(error || new Error('가입 링크를 발급할 수 없습니다.'));
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('sales', data);
+  const wrap = modal('내 신규 대리점 가입 링크', `<p class="hint">${esc(me.contact_name)} 담당으로 자동 연결됩니다.</p>
+    <input aria-label="전용 가입 주소" readonly style="width:100%" value="${esc(url.href)}">
+    <canvas aria-label="가입 QR코드" style="display:block;width:210px;max-width:100%;margin:auto"></canvas>
+    <div class="bar"><button type="button" class="btn small" id="qrSave" disabled>QR 저장</button>
+    <button type="button" class="link" id="qrRenew">링크 재발급</button></div>`, async () => {
+      try { await navigator.clipboard.writeText(url.href); toast('가입 주소를 복사했습니다.'); }
+      catch { wrap.querySelector('input').select(); throw new Error('선택된 주소를 직접 복사하세요.'); }
+    }, '주소 복사');
+  wrap.querySelector('#qrRenew').onclick = () => { wrap.remove(); shareSales(true).catch(fail); };
+  try {
+    const {default: QR} = await import('./vendor/sales-qr.js');
+    const qr = new QR(-1, 1); qr.addData(url.href); qr.make();
+    const canvas = wrap.querySelector('canvas'), n = qr.getModuleCount(), ctx = canvas.getContext('2d');
+    canvas.width = canvas.height = (n + 8) * 10;
+    ctx.fillStyle = 'white'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = 'black';
+    for (let y=0;y<n;y++) for (let x=0;x<n;x++) if (qr.isDark(y,x)) ctx.fillRect((x+4)*10,(y+4)*10,10,10);
+    const save = wrap.querySelector('#qrSave'); save.disabled = false;
+    save.onclick = () => { const a=document.createElement('a'); a.download='가입안내.png'; a.href=canvas.toDataURL(); a.click(); };
+  } catch { toast('QR 생성에 실패했습니다. 주소 복사를 이용하세요.', true); }
+}
+
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) { me = null; return renderAuth('login'); }
+  if (!session) {
+    me = null;
+    try { await resolveSales(); } catch (e) { renderAuth('login'); return fail(e); }
+    return renderAuth(salesName ? 'signup' : 'login');
+  }
   const { data, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error) return fail(error);
   me = data;
@@ -147,7 +192,10 @@ async function boot() {
   if (me.status === 'pending') return renderWait(me.requested_role === 'prospect'
     ? '신규 대리점 가입 신청이 접수됐습니다. 본사 승인 후 대리점 개설 서류를 작성할 수 있습니다.'
     : '가입 신청이 접수됐습니다. 담당자 승인 후 이용하실 수 있습니다.');
-  if (me.status === 'rejected') return renderReapply();
+  if (me.status === 'rejected') {
+    try { await resolveSales(); } catch (e) { fail(e); }
+    return renderReapply();
+  }
   if (INVITE_LANDING && new URLSearchParams(location.search).get('invite') === '1') return renderWelcome();   // 초대 링크로 처음 들어옴
   if (!isAdmin() && !(await ensurePrivacy(session.user))) return;
   const { data: ag } = await sb.from('agencies').select('*').order('code', { ascending: true });
@@ -259,7 +307,7 @@ function renderAuth(mode) {
       <div class="field"><span>구분</span>
         <div class="seg"><label><input type="radio" name="requested_role" value="owner"> 대표자</label><label><input type="radio" name="requested_role" value="staff" checked> 직원</label><label><input type="radio" name="requested_role" value="prospect"> 신규 대리점</label></div>
         <small class="muted seg-hint">직원은 대리점 대표자가 가입을 승인합니다.</small>
-        <small class="muted" style="display:block;font-size:12px;margin-top:2px">본사 직원은 '대표자'를 선택하고 대리점명에 '본사'라고 적어 주세요.</small>
+        <small class="muted" style="display:block;font-size:12px;margin-top:2px">본사 직원은 총관리자에게 초대 메일을 요청하세요.</small>
         <p class="rq-legend"><em class="rq req">필수</em> 꼭 입력 · <em class="rq opt">선택</em> 비워도 됨</p></div>
       <div class="row2">
         <label class="field"><span>대리점명</span><input type="text" name="requested_name" required></label>
@@ -269,7 +317,7 @@ function renderAuth(mode) {
         <label class="field"><span class="nm-lbl">직원명 <small>(본인 이름)</small></span><input type="text" name="contact_name" required autocomplete="off" placeholder="가입하는 분의 실명"></label>
         <label class="field"><span>연락처</span><input type="tel" name="phone"></label>
       </div>
-      <label class="field sales-rep" hidden><span>KICC 영업담당자 이름 <small>(개설 서류를 받을 본사 담당자)</small></span><input type="text" name="sales_rep" maxlength="20" autocomplete="off" placeholder="예) 홍길동"></label>
+      <div class="notice-box sales-rep" hidden>${salesHint()}</div>
       <label class="field"><span>이메일 (아이디)</span><input type="email" name="email" required autocomplete="email"></label>
       <label class="field"><span>비밀번호 <small>(8자 이상)</small></span><input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
       <label class="field"><span>비밀번호 확인</span><input type="password" name="password2" minlength="8" required autocomplete="new-password"></label>
@@ -295,7 +343,7 @@ function renderAuth(mode) {
       : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 가입하면 바로 개설 서류를 작성할 수 있습니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
     app.querySelector('.code-req').textContent = r === 'staff' ? '(직원은 필수)' : r === 'prospect' ? '(없으면 비움)' : '(아시면)';
     app.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
-    const sr = app.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
+    const sr = app.querySelector('.sales-rep'); sr.hidden = r !== 'prospect';
     app.querySelector('[name=requested_code]').required = r !== 'prospect';
     app.querySelector('.code-req').textContent = r === 'prospect' ? '(없으면 비움)' : '';
     markReq();
@@ -311,6 +359,7 @@ function renderAuth(mode) {
   }
   if (app.querySelector('[name=requested_role]')) { app.querySelector('.code-req').textContent = ''; markReq(); }
   const f = app.querySelector('#f'); if (!f) return;
+  if (mode === 'signup' && salesToken !== null) f.querySelector('[value="prospect"]').click();
   if (mode === 'login' && safeLS.get(SAVED_ID_KEY)) setTimeout(() => f.password?.focus(), 0);
   f.onsubmit = async (e) => {
     e.preventDefault(); const v = form(f); const btn = f.querySelector('button'); btn.disabled = true;
@@ -321,6 +370,7 @@ function renderAuth(mode) {
         const { error } = await sb.auth.signInWithPassword({ email: v.email, password: v.password });
         if (error) throw new Error(kor(error.message));
       } else if (mode === 'signup') {
+        if (v.requested_role === 'prospect') await resolveSales();
         if (v.password !== v.password2) throw new Error('비밀번호 확인이 일치하지 않습니다.');
         if (!v.privacy) throw new Error('개인정보 수집·이용에 동의해야 가입할 수 있습니다.');
         if (v.requested_role !== 'prospect' && !v.requested_code.trim()) throw new Error(v.requested_role === 'staff' ? '직원은 대리점 코드를 입력해야 대표자가 승인할 수 있습니다. 코드는 대표자에게 확인하세요.' : '대리점 코드를 입력해 주세요. 아직 코드가 없으면 [신규 대리점]으로 신청하세요.');
@@ -328,7 +378,7 @@ function renderAuth(mode) {
           email: v.email, password: v.password,
           options: { emailRedirectTo: location.origin + location.pathname,
             data: { requested_name: v.requested_name.trim(), requested_code: v.requested_code.trim(), requested_role: ['owner', 'prospect'].includes(v.requested_role) ? v.requested_role : 'staff',
-                    contact_name: v.contact_name.trim(), phone: v.phone.trim(), ...(v.requested_role === 'prospect' ? { sales_rep: String(v.sales_rep || '').trim() } : {}), privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } },
+                    contact_name: v.contact_name.trim(), phone: v.phone.trim(), ...(v.requested_role === 'prospect' ? { sales_link: salesToken, sales_rep: salesName } : {}), privacy_agreed_at: new Date().toISOString(), privacy_ver: PRIVACY_VER } },
         });
         if (error) throw new Error(kor(error.message));
         if (!data.session) renderAuth('sent');
@@ -407,7 +457,7 @@ function renderReset() {
 
 // 거절(중지)된 계정: 같은 메일로는 새로 가입이 안 되므로, 로그인 상태에서 신청서를 다시 냄 (v37)
 function renderReapply() {
-  const p = me || {}, r0 = ['owner', 'prospect'].includes(p.requested_role) ? p.requested_role : 'staff';
+  const p = me || {}, r0 = salesName ? 'prospect' : ['owner', 'prospect'].includes(p.requested_role) ? p.requested_role : 'staff';
   const rb = (v, l) => `<label><input type="radio" name="requested_role" value="${v}" ${r0 === v ? 'checked' : ''}> ${l}</label>`;
   app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><h1>${esc(cfg.SITE_TITLE)}</h1><p class="sub">${esc(p.email || '')}</p>
     <div class="notice-box">가입 신청이 승인되지 않았습니다.<br>구분을 잘못 고르셨다면 아래에서 고쳐 <b>다시 신청</b>해 주세요. 비밀번호는 그대로 씁니다.</div>
@@ -422,7 +472,7 @@ function renderReapply() {
         <label class="field"><span class="nm-lbl">이름</span><input type="text" name="contact_name" required autocomplete="off" value="${esc(p.contact_name || '')}"></label>
         <label class="field"><span>연락처</span><input type="tel" name="phone" value="${esc(p.phone || '')}"></label>
       </div>
-      <label class="field sales-rep" hidden><span>KICC 영업담당자 이름 <small>(개설 서류를 받을 본사 담당자)</small></span><input type="text" name="sales_rep" maxlength="20" autocomplete="off" value="${esc(p.sales_rep || '')}"></label>
+      <div class="notice-box sales-rep" hidden>${salesHint()}</div>
       <button class="btn primary block">다시 신청</button>
     </form>
     <div class="switch"><a href="#" id="lo">로그아웃</a></div></div></div>`;
@@ -433,7 +483,7 @@ function renderReapply() {
     f.querySelector('.seg-hint').textContent = r === 'owner' ? '대표자는 본사 담당자가 확인 후 승인합니다.' : r === 'prospect' ? '아직 대리점 코드가 없는 신규 대리점입니다. 신청하면 바로 개설 서류를 작성할 수 있습니다.' : '직원은 대리점 대표자가 가입을 승인합니다.';
     f.querySelector('.code-req').textContent = r === 'prospect' ? '(없으면 비움)' : '';
     f.querySelector('.nm-lbl').innerHTML = r === 'staff' ? '직원명 <small>(본인 이름)</small>' : '대표자명 <small>(대표자 실명)</small>';
-    const sr = f.querySelector('.sales-rep'); sr.hidden = r !== 'prospect'; sr.querySelector('input').required = r === 'prospect';
+    const sr = f.querySelector('.sales-rep'); sr.hidden = r !== 'prospect';
     f.requested_code.required = r !== 'prospect';
     f.querySelectorAll('.field').forEach((fl) => {
       const inp = fl.querySelector('input:not([type=radio])'), sp = fl.querySelector(':scope > span'); if (!inp || !sp) return;
@@ -444,7 +494,10 @@ function renderReapply() {
   f.onsubmit = async (e) => {
     e.preventDefault(); const v = form(f), btn = f.querySelector('button'); btn.disabled = true;
     try {
-      const { data, error } = await sb.rpc('reapply_signup', { p_role: v.requested_role, p_name: v.requested_name, p_code: v.requested_code, p_contact: v.contact_name, p_phone: v.phone, p_sales_rep: v.sales_rep || null });
+      if (v.requested_role === 'prospect') await resolveSales();
+      const { data, error } = v.requested_role === 'prospect'
+        ? await sb.rpc('reapply_prospect', {p_name:v.requested_name,p_contact:v.contact_name,p_phone:v.phone,p_token:salesToken})
+        : await sb.rpc('reapply_signup', { p_role: v.requested_role, p_name: v.requested_name, p_code: v.requested_code, p_contact: v.contact_name, p_phone: v.phone, p_sales_rep: v.sales_rep || null });
       if (error) throw error;
       toast(data === 'approved' ? '다시 신청했습니다. 바로 개설 서류를 작성할 수 있습니다.' : '다시 신청했습니다. 승인되면 사용할 수 있습니다.');
       boot();
@@ -555,7 +608,7 @@ async function loadBadges() {
     isAdmin() ? sb.from('onboard_apps').select('id', { count: 'exact', head: true }).eq('status', 'submitted') : z,
     isAdmin() || isOwner() ? sb.from('contracts').select('id', { count: 'exact', head: true }).eq('status', isAdmin() ? 'agency_signed' : 'sent') : z,
     agencySide ? sb.from('agency_menus').select('hidden').eq('agency_code', me.agency_code).maybeSingle() : z,
-    isAdmin() ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
+    isAdmin() ? sb.from('posts').select('id',{count:'exact',head:true}).eq('kind','question').in('question_state',Q_ACTIVE)
       : agencySide ? sb.from('posts').select('id,comments(author_role,created_at)').eq('agency_code', me.agency_code).eq('kind', 'question').order('last_activity', { ascending: false }).limit(100) : z,
     agencySide ? sb.rpc('order_open') : z,
     isAdmin() ? sb.from('orders').select('id', { count: 'exact', head: true }).is('mailed_at', null).neq('status', 'canceled') : z,
@@ -563,9 +616,9 @@ async function loadBadges() {
   // 문의 알림: 본사 = 답변이 필요한 문의 수 / 대리점 = 아직 읽지 않은 새 답변 수
   const lastCmt = (p) => (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop();
   let qCnt = 0;
-  if (isAdmin()) qCnt = (qs.data || []).filter((p) => { const c = lastCmt(p); return !c || c.author_role !== 'admin'; }).length;
+  if (isAdmin()) qCnt = qs.count || 0;
   else if (agencySide) {
-    const answered = (qs.data || []).filter((p) => lastCmt(p)?.author_role === 'admin');
+    const answered = (qs.data || []).filter((p) => ['admin','manager'].includes(lastCmt(p)?.author_role));
     const { mine } = answered.length ? await readMap(answered.map((p) => p.id)) : { mine: {} };
     qCnt = answered.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(lastCmt(p).created_at)).length;
   }
@@ -654,7 +707,7 @@ async function render() {
   const goTab = (t) => {
     resetView();
     for (const k of Object.keys(st)) if (!(k in ST0)) delete st[k];
-    Object.assign(st, ST0, { tab: t });
+    Object.assign(st, ST0, { tab: t, agency: isAdmin() ? agencies[0]?.code || null : me.agency_code });
     window.scrollTo(0, 0); render();
   };
   app.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { st.hqOpen = false; goTab(b.dataset.tab); });
@@ -722,11 +775,11 @@ const ISSUE_SYN = [
   ['먹통', '멈춤', '멈춰', '프리징', '다운', '응답없음', '무반응', '안켜', '꺼짐', '재부팅', '리부팅', '튕김', '버벅'],
   ['오류', '에러', '실패', '안됨', '안되', '불가', '장애', '문제', '이상'],
   ['승인', '결제', '거래'], ['취소', '환불', '반품', '망취소'],
-  ['이지포스', 'easypos', '포스', 'pos'], ['키오스크', 'kiosk', '무인'], ['테이블오더', '태블릿', '전자메뉴판', '오더', '주문'],
-  ['단말기', '단말', '리더기', '카드리더', '서명패드', '사인패드', 'cat', 'ic리더'],
+  ['이지포스', 'easypos', '포스기', '포스', 'pos'], ['키오스크', 'kiosk', '무인'], ['테이블오더', '태블릿', '전자메뉴판', '오더', '주문'],
+  ['단말기', '단말', '카드단말기', '카드단말', '신용카드단말기', 'cat'], ['리더기', '카드리더', '서명패드', '사인패드', 'ic리더', '카드리더기'],
   ['큐알', 'qr', '바코드', '스캔', '스캐너'], ['간편결제', '페이', '카카오페이', '네이버페이', '삼성페이', '애플페이', '제로페이', '페이코'],
-  ['네이버', '커넥트', '플레이스', '스마트플레이스'], ['전송', '전문', '매출', '집계', '정산', '누락'],
-  ['연동', 'api', '인터페이스', '외부', '모듈', 'sdk'], ['주유', '주유소', '셀프주유', 'ods'], ['충전', '충전소', 'ev', '전기차', '충전기'],
+  ['커넥트', '네이버커넥트', 'npayconnect', '네이버페이커넥트', '엔페이커넥트', 'n페이커넥트', 'connect'], ['네이버', '플레이스', '스마트플레이스'], ['전송', '전문', '매출', '집계', '정산', '누락'],
+  ['연동', 'api', '인터페이스', '외부', '모듈', 'sdk'], ['주유', '주유기', '주유소', '셀프주유', 'ods'], ['충전', '충전소', 'ev', '전기차', '충전기'],
   ['인증', '인증서', '보안', '무결성', '암호', '키'], ['프린터', '출력', '영수증', '인쇄', '용지'],
   ['와이파이', 'wifi', '무선', '랜', '통신', '네트워크', '인터넷', 'lte'], ['업데이트', '패치', '버전', '펌웨어', '커널'],
   ['느림', '지연', '속도', '오래', '늦'], ['요청', '개발', '기능', '추가', '지원', '제약'],
@@ -734,27 +787,40 @@ const ISSUE_SYN = [
   ['환불', '부분취소', '반품', '교환'], ['배달', '배민', '쿠팡이츠', '요기요', '배달앱'],
   ['현금영수증', '현영', '지출증빙', '소득공제'], ['상품권', '모바일상품권', '쿠폰', '기프티콘'],
   ['멤버십', '포인트', '적립', '스탬프'], ['설치', '셋업', '재설치', '설치파일'],
-  ['로그인', '접속', '연결', '재접속'], ['주방', 'KDS', '주방프린터', '주방주문서'],
+  ['로그인', '접속', '연결', '재접속'], ['주방', 'kds', '주방프린터', '주방주문서'],
 ];
 const isNorm = (t) => String(t || '').toLowerCase().replace(/[\s·.,/()\-_]+/g, '');
 const bigrams = (t) => { const s = isNorm(t), out = new Set(); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); if (s.length === 1) out.add(s); return out; };
+// 공백을 지운 뒤 긴 표현부터 분리한다. '카드 단말 기 오류'와 '카드단말기오류'는 같은 두 조건이다.
+const ISSUE_WORDS = [...new Set(ISSUE_SYN.flat())].filter(w => w.length >= 2).sort((a, b) => b.length - a.length);
 function issueTerms(q) {
-  return cleanQ(q).split(/\s+/).filter(Boolean).map((w) => {
-    const n = isNorm(w);
-    // 가장 길게 겹치는 동의어 묶음 선택 (예: '이중결제'는 '결제'보다 '이중결제' 묶음)
-    const hitLen = (g) => Math.max(0, ...g.filter((x) => n.includes(x) || (x.length > 1 && n.length > 1 && x.includes(n))).map((x) => Math.min(x.length, n.length)));
-    const grp = ISSUE_SYN.map((g) => [g, hitLen(g)]).filter(([, l]) => l > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
-    return { w: n, syn: grp ? grp.filter((x) => x !== n) : [] };
+  const input = isNorm(cleanQ(q)), words = [];
+  let start = 0;
+  for (let i = 0; i < input.length;) {
+    const match = ISSUE_WORDS.find(w => input.startsWith(w, i));
+    if (!match) { i++; continue; }
+    if (start < i) words.push(input.slice(start, i));
+    words.push(match);
+    i += match.length; start = i;
+  }
+  if (start < input.length) words.push(input.slice(start));
+  return words.map(w => {
+    const group = ISSUE_SYN.find(g => g.includes(w)) || [];
+    return { w, syn: group.filter(x => x !== w) };
   });
 }
 function issueScore(it, terms) {
-  const title = isNorm(it.title), body = isNorm(`${it.symptom} ${it.cause_action}`), kw = isNorm(it.keywords) + isNorm(ISSUE_CAT[it.cat]);
+  const title = isNorm(it.title), body = isNorm(it.symptom) + isNorm(it.cause_action), kw = isNorm(it.keywords);
+  const category = isNorm(ISSUE_CAT[it.cat]);
   const all = title + body + kw;
   let total = 0, hitTerms = 0;
   for (const t of terms) {
     let sc = 0;
     if (title.includes(t.w)) sc = 10; else if (kw.includes(t.w)) sc = 8; else if (body.includes(t.w)) sc = 6;
-    else if (t.syn.some((x) => all.includes(x))) sc = 4;
+    // 제목 일치가 있어도 동의어가 관련도 하한(45%) 아래로 사라지지 않게 한다.
+    else if (t.syn.some(x => title.includes(x))) sc = 8;
+    else if (t.syn.some(x => all.includes(x))) sc = 5;
+    else if (category.includes(t.w) || t.syn.some(x => category.includes(x))) sc = 3;
     else if (t.w.length >= 3) { // 비슷한 표현: 바이그램이 절반 이상 겹치면
       const bg = bigrams(t.w), have = bigrams(all); let m = 0; bg.forEach((b) => { if (have.has(b)) m++; });
       if (bg.size && m / bg.size >= 0.6) sc = 2 * (m / bg.size);
@@ -920,7 +986,7 @@ async function viewIssues(main) {
   const cntSt = (v) => scored.filter((x) => pass(x.it, 'st') && (!v || x.it.status === v)).length;
   const cntType = (v) => scored.filter((x) => pass(x.it, 'type') && (!v || x.it.type === v)).length;
   const show = list.slice(0, st.isAll ? 1000 : 50);
-  const words = terms.flatMap((t) => [t.w, ...t.syn]).filter((w) => w.length > 1);
+  const words = terms.flatMap((t) => [t.w, ...t.syn]).filter((w) => w.length > 1).sort((a, b) => b.length - a.length);
   const mark = (t) => { const e = esc(t); if (!words.length) return e; const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'); return e.replace(re, '<mark>$1</mark>'); };
   const first = all.reduce((m, x) => x.first_seen < m ? x.first_seen : m, '9999'), last = all.reduce((m, x) => x.last_seen > m ? x.last_seen : m, '0');
   const ymd = (d) => String(d || '').slice(2).replace(/-/g, '.');
@@ -964,7 +1030,7 @@ async function viewIssues(main) {
       </div>
     </div>
     <form class="iss-search" id="isf"><span class="ico" aria-hidden="true">${ico('search')}</span>
-      <input type="search" name="q" value="${esc(q)}" placeholder="증상·키워드로 찾기 (예: 키오스크 멈춤, 망취소, 주유기 연동)" autocomplete="off">
+      <input type="search" name="q" value="${esc(q)}" placeholder="띄어쓰기 없이도 검색 (예: 카드단말기, Npay connect, 주유기 연동)" autocomplete="off">
       ${q ? '<button type="button" class="iss-x" id="isClr" aria-label="검색 지우기">✕</button>' : ''}<button class="btn primary">검색</button></form>
     ${q ? '' : `<div class="iss-pop"><span>자주 나오는 키워드</span>${issuePopular(all).map((w) => `<button type="button" data-kw="${esc(w)}">${esc(w)}</button>`).join('')}</div>`}
     <div class="iss-stats">
@@ -1060,15 +1126,72 @@ async function readMap(postIds) {
   return { mine, others };
 }
 
+const Q_TOPICS = ['정산','계약','기술','장비','개설','기타'];
+const Q_ACTIVE = ['접수','확인','처리 중','유관부서 확인 중'];
+const Q_STATES = [...Q_ACTIVE,'답변 완료','종결'];
+const qOptions = (values, selected) => values.map(x => `<option ${x===selected?'selected':''}>${esc(x)}</option>`).join('');
+const qToday = () => new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+function questionLabel(p) {
+  const active = Q_ACTIVE.includes(p.question_state);
+  const due = active && p.question_due;
+  return `<span class="badge ${active?'need':'ok'}">${esc(p.question_state||'접수')}</span>
+    <span class="muted">${esc(p.question_topic||'기타')}${due?' · '+esc(due)+(due<qToday()?' 기한 경과':' 처리 예정'):''}</span>`;
+}
+function questionPanel(p,notes) {
+  if (p.kind!=='question') return '';
+  const owner=agencies.find(a=>a.code===p.agency_code)?.manager_id;
+  const states=p.question_state==='답변 완료'||p.question_state==='종결' ? [...Q_ACTIVE,'답변 완료','종결'] : Q_ACTIVE;
+  return `<div class="bar">${questionLabel(p)}${isAdmin()?'<small>'+(!owner?'총관리자 직접':owner===me.id?'내 담당':'배정된 문의')+'</small>':''}</div>
+    ${!isAdmin()?'<p class="hint">추가 질문은 아래 댓글로 남겨 주세요. 종결된 문의도 다시 접수됩니다.</p>':`
+    <form class="bar" id="qState"><label>처리 상태 <select name="state">${qOptions(states,p.question_state)}</select></label>
+      <label>처리 예정일 <input type="date" name="due" value="${esc(p.question_due||'')}"></label>
+      <button class="btn small">상태 저장</button></form>
+    <p class="hint">상태와 처리 예정일은 대리점에 표시됩니다. 본사 답변을 등록하면 답변 완료로 바뀝니다.</p>
+    <details class="notice-box"><summary>본사 전용 메모 (${notes.length})</summary>
+      ${notes.map(n=>`<p style="white-space:pre-wrap">${esc(n.body)} <small>· ${fmt(n.created_at)} ${n.writer===me.id?'· 내가 작성':''}</small></p>`).join('')}
+      <form id="qNote" class="cmt-form"><textarea name="body" maxlength="2000" placeholder="대리점에 보이지 않는 인수인계 내용" required></textarea>
+        <button class="btn small">내부 메모 저장</button></form></details>`}`;
+}
+function bindQuestion(main,p) {
+  const state=main.querySelector('#qState');
+  if (!state) return;
+  const save = (f, action) => {
+    f.onsubmit = async e=>{
+      e.preventDefault();
+      const btn=f.querySelector('button'); btn.disabled=true;
+      try {
+        await action(form(f)); bustBadges(); toast('저장했습니다.'); render();
+      } catch(err) { fail(err); btn.disabled=false; }
+    };
+  };
+  save(state, async v=>{
+    let q=sb.from('posts').update({question_state:v.state,question_due:v.due||null})
+      .eq('id',p.id).eq('question_state',p.question_state).eq('last_activity',p.last_activity);
+    q=p.question_due?q.eq('question_due',p.question_due):q.is('question_due',null);
+    const {data,error}=await q.select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('문의가 변경됐습니다. 다시 열어 확인하세요.');
+  });
+  save(main.querySelector('#qNote'),async v=>{
+    if (!v.body.trim()) throw new Error('메모를 입력하세요.');
+    const {error}=await sb.from('question_notes').insert({post_id:p.id,body:v.body.trim()});
+    if (error) throw error;
+  });
+  const presets=main.querySelector('#qPreset');
+  presets.onchange=()=>{
+    if (!presets.value) return;
+    const box=main.querySelector('#cf textarea');
+    box.setRangeText(presets.value,box.selectionStart,box.selectionEnd,'end');
+    box.focus(); presets.value='';
+  };
+}
 function postRow(p, reads, opts = {}) {
   const unread = !reads.mine[p.id] || new Date(reads.mine[p.id]) < new Date(p.last_activity);
   const cmts = p.comments || [];
   const nFiles = p.files?.[0]?.count ?? 0;
-  const last = cmts.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop();
   let status = '';
-  if (isAdmin() && p.kind === 'question') {
-    const waiting = last ? last.author_role !== 'admin' : true;
-    status = waiting ? '<span class="badge need">답변 필요</span>' : '<span class="badge ok">답변 완료</span>';
+  if (p.kind === 'question') {
+    status = `<div style="white-space:normal">${questionLabel(p)}</div>`;
   } else if (isAdmin()) {
     status = reads.others[p.id] ? '<span class="badge ok">대리점 확인</span>' : '<span class="badge gray">미확인</span>';
   }
@@ -1092,7 +1215,7 @@ function searchBox(ph) {
 }
 function bindSearchBox(root) {
   const f = root.querySelector('#sbox');
-  if (f) f.onsubmit = (e) => { e.preventDefault(); st.q = cleanQ(f.q.value); render(); };
+  if (f) f.onsubmit = (e) => { e.preventDefault(); st.q = cleanQ(f.q.value); st.questionPage=0; render(); };
 }
 
 // ---------------- 게시판 ----------------
@@ -1117,16 +1240,49 @@ async function viewBoard(main) {
 
 // 관리자: 전 대리점 최근 문의
 async function viewInbox(main) {
-  let iq = sb.from('posts').select('*, comments(author_role,created_at), files(count)')
-    .eq('kind', 'question').order('last_activity', { ascending: false }).limit(100);
+  const page=st.questionPage||0, filter=st.questionFilter||'전체';
+  let iq = sb.from('posts').select('*, comments(author_role,created_at), files(count)',{count:'exact'})
+    .eq('kind','question').order('last_activity',{ascending:false}).order('id',{ascending:false}).range(page*50,page*50+49);
+  if (filter==='기한 경과' || filter==='답변 필요') iq=iq.in('question_state',Q_ACTIVE);
+  if (filter==='기한 경과') iq=iq.lt('question_due',qToday());
+  if (Q_STATES.includes(filter)) iq=iq.eq('question_state',filter);
+  if (st.questionTopic) iq=iq.eq('question_topic',st.questionTopic);
+  if (st.questionMine) {
+    const codes=agencies.filter(a=>a.manager_id===me.id || (isSuper()&&!a.manager_id)).map(a=>a.code);
+    iq=codes.length?iq.in('agency_code',codes):iq.is('agency_code',null);
+  }
   if (st.q) { const k = pgq(st.q); iq = iq.or(`title.ilike.%${k}%,body.ilike.%${k}%`); }
-  const { data: posts, error } = await iq;
+  const { data: posts, count, error } = await iq;
   if (error) throw error;
   const reads = await readMap(posts.map((p) => p.id));
-  const waiting = posts.filter((p) => { const c = (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop(); return !c || c.author_role !== 'admin'; });
-  main.innerHTML = `<div class="bar"><h2>최근 문의</h2><span class="badge need">답변 필요 ${waiting.length}건</span>${searchBox('문의 검색')}<div class="grow"></div>
+  main.innerHTML = `<div class="bar"><h2>최근 문의 · ${Number(count||0)}건</h2>${searchBox('문의 검색')}<div class="grow"></div>
     <button class="btn primary" id="new">새 글 · 자료 올리기</button></div>
+    <details class="card" style="padding:12px;margin-bottom:12px" id="qMetrics"><summary>담당자별 문의 현황 · 최근 30일 접수 기준</summary><div style="overflow:auto"></div></details>
+    <div class="bar"><label><input id="qMine" type="checkbox" ${st.questionMine?'checked':''}> 내 담당</label>
+    <select id="qTopic" aria-label="문의 유형"><option value="">모든 유형</option>${qOptions(Q_TOPICS,st.questionTopic)}</select>
+    <div class="chips" style="flex-wrap:wrap">${['전체','답변 필요','기한 경과',...Q_STATES].map(x=>`<button class="chip ${x===filter?'on':''}" data-qfilter="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+    <div class="bar">${page?'<button class="btn small" id="qPrev">이전</button>':''}${count>(page+1)*50?'<button class="btn small" id="qNext">다음</button>':''}</div>
     <div class="card list">${posts.length ? posts.map((p) => postRow(p, reads, { showAgency: true }).replace('<div class="item"', `<div class="item" data-agency="${esc(p.agency_code)}"`)).join('') : `<div class="empty">${st.q ? '검색 결과가 없습니다.' : '들어온 문의가 없습니다.'}</div>`}</div>`;
+  const metrics=main.querySelector('#qMetrics');
+  metrics.ontoggle=async()=>{
+    if (!metrics.open) return;
+    const box=metrics.querySelector('div');
+    box.textContent='불러오는 중…';
+    const [stats,people]=await Promise.all([sb.rpc('question_metrics'),sb.from('profiles').select('id,contact_name').in('role',['admin','manager'])]);
+    if (stats.error || people.error) { box.textContent='집계를 불러오지 못했습니다.'; return; }
+    const names=new Map(people.data.map(x=>[x.id,x.contact_name]));
+    box.innerHTML=stats.data.length?`<p class="hint">목록 필터와 무관한 현재 담당자 기준입니다. 평균 첫 답변 시간은 답변이 있는 문의만 계산합니다.</p>
+      <table class="tbl"><thead><tr><th>담당자</th><th>접수</th><th>답변 필요</th><th>기한 경과</th><th>평균 첫 답변</th></tr></thead>
+      <tbody>${stats.data.map(r=>`<tr><td>${esc(r.manager_id?names.get(r.manager_id)||'본사 담당자':'총관리자 직접')}</td>
+        <td>${Number(r.received)}</td><td>${Number(r.waiting)}</td><td>${Number(r.overdue)}</td>
+        <td>${r.first_minutes==null?'—':Number(r.first_minutes)+'분'}</td></tr>`).join('')}</tbody></table>`:'기간 내 문의가 없습니다.';
+  };
+  const reset=()=>{st.questionPage=0;render();};
+  main.querySelector('#qMine').onchange=e=>{st.questionMine=e.target.checked;reset();};
+  main.querySelector('#qTopic').onchange=e=>{st.questionTopic=e.target.value;reset();};
+  main.querySelectorAll('[data-qfilter]').forEach(b=>b.onclick=()=>{st.questionFilter=b.dataset.qfilter;reset();});
+  main.querySelector('#qPrev')?.addEventListener('click',()=>{st.questionPage=page-1;render();});
+  main.querySelector('#qNext')?.addEventListener('click',()=>{st.questionPage=page+1;render();});
   bindPostRows(main); bindSearchBox(main);
   main.querySelector('#new').onclick = () => { st.compose = true; render(); };
 }
@@ -1146,6 +1302,8 @@ async function viewPost(main) {
     const { others } = await readMap([p.id]);
     readInfo = others[p.id] ? ` · <span class="badge ok">대리점 확인 ${fmt(others[p.id])}</span>` : ' · <span class="badge gray">대리점 미확인</span>';
   }
+  const notes=isAdmin() && p.kind==='question' ? await sb.from('question_notes').select('*').eq('post_id',p.id).order('id') : {data:[]};
+  if (notes.error) throw notes.error;
   const canDelete = isAdmin() || p.author_id === me.id;
   main.innerHTML = `
     <div class="bar"><button class="btn" id="back">← 목록</button><div class="grow"></div>
@@ -1156,33 +1314,37 @@ async function viewPost(main) {
       <div class="meta">${isAdmin() ? `${esc(p.agency_code)} · ${esc(agencyName(p.agency_code))} · ` : ''}${esc(p.author_name || '')} · ${fmt(p.created_at)}${readInfo}</div>
       ${p.body ? `<div class="body">${esc(p.body)}</div>` : '<div style="height:16px"></div>'}
       ${commonFilesHtml(files)}
+      ${questionPanel(p,notes.data)}
       <div class="comments"><h4>댓글 ${cmts?.length || 0}</h4>
-        ${(cmts || []).map((c) => `<div class="cmt ${c.author_role === 'admin' ? 'admin' : ''}"><div class="h"><b>${esc(c.author_name || '')}</b>${c.author_role === 'admin' ? '<span class="badge file">담당자</span>' : ''}<span>${fmt(c.created_at)}</span>
+        ${(cmts || []).map((c) => `<div class="cmt ${['admin','manager'].includes(c.author_role) ? 'admin' : ''}"><div class="h"><b>${esc(c.author_name || '')}</b>${['admin','manager'].includes(c.author_role) ? '<span class="badge file">담당자</span>' : ''}<span>${fmt(c.created_at)}</span>
           ${(isSuper() || c.author_id === me.id) ? `<a href="#" data-dc="${c.id}" style="margin-left:auto;color:var(--muted)">삭제</a>` : ''}</div><div class="x">${esc(c.body)}</div></div>`).join('')}
+        ${isAdmin()&&p.kind==='question'?`<label>자주 쓰는 답변 <select id="qPreset"><option value="">선택 후 수정</option>${qOptions(['확인하신 화면과 발생 시각을 알려 주세요. 개인정보는 가려 주세요.','조치를 완료했습니다. 다시 확인 부탁드립니다.','추가 확인이 필요하시면 이 문의에 댓글을 남겨 주세요.'])}</select></label>`:''}
         <form class="cmt-form" id="cf"><textarea name="body" placeholder="댓글을 입력하세요" required></textarea><button class="btn primary">등록</button></form>
       </div>
     </div>`;
   main.querySelector('#back').onclick = () => { st.postId = null; render(); };
   bindDownloads(main);
+  bindQuestion(main,p);
   const tf = main.querySelector('#toFaq');
   if (tf) tf.onclick = () => {
-    const ans = (cmts || []).filter((c) => c.author_role === 'admin').pop();
+    const ans = (cmts || []).filter((c) => ['admin','manager'].includes(c.author_role)).pop();
     faqDialog({ question: p.title, answer: ans?.body || '', category: '' }, true);
   };
   main.querySelector('#cf').onsubmit = async (e) => {
     e.preventDefault(); const body = form(e.target).body.trim(); if (!body) return;
+    const btn=e.target.querySelector('button'); btn.disabled=true;
     const { error } = await sb.from('comments').insert({ post_id: p.id, body });
-    if (error) return fail(error); render();
+    if (error) { btn.disabled=false; return fail(error); } bustBadges(); render();
   };
   main.querySelectorAll('[data-dc]').forEach((a) => a.onclick = async (e) => {
     e.preventDefault(); if (!confirm('댓글을 삭제할까요?')) return;
-    const { error } = await sb.from('comments').delete().eq('id', a.dataset.dc); if (error) return fail(error); render();
+    const { error } = await sb.from('comments').delete().eq('id', a.dataset.dc); if (error) return fail(error); bustBadges(); render();
   });
   const del = main.querySelector('#del');
   if (del) del.onclick = async () => {
     if (!confirm('이 글과 첨부파일을 삭제할까요?')) return;
     if (isAdmin() && files?.length) await sb.storage.from(BUCKET).remove(files.map((f) => f.storage_path));
-    const { error } = await sb.from('posts').delete().eq('id', p.id); if (error) return fail(error);
+    const { error } = await sb.from('posts').delete().eq('id', p.id); if (error) return fail(error); bustBadges();
     st.postId = null; toast('삭제했습니다.'); render();
   };
 }
@@ -1207,6 +1369,7 @@ async function viewCompose(main) {
       <div class="field"><span>보낼 대리점 <small>— 여러 곳을 고르면 대리점마다 따로 게시됩니다 (서로 안 보임)</small></span>
         <div style="display:flex;gap:6px;margin-bottom:6px"><button type="button" class="btn small" id="all">전체 선택</button><button type="button" class="btn small" id="none">선택 해제</button></div>
         <div class="agency-pick">${agencies.map((a) => `<label><input type="checkbox" name="ag" value="${esc(a.code)}" ${a.code === st.agency ? 'checked' : ''}> ${esc(a.code)} · ${esc(a.name)}</label>`).join('')}</div></div>` : ''}
+      ${admin?'':`<label class="field"><span>문의 유형</span><select name="topic" required><option value="">선택하세요</option>${qOptions(Q_TOPICS)}</select></label>`}
       <label class="field"><span>제목</span><input type="text" name="title" required maxlength="200" autocomplete="off"></label>
       ${admin ? '' : '<div class="faq-suggest" id="fsug" hidden></div>'}
       <label class="field"><span>내용</span><textarea name="body"></textarea></label>
@@ -1234,13 +1397,13 @@ async function viewCompose(main) {
       for (let i = 0; i < targets.length; i++) {
         const code = targets[i];
         prog.textContent = `${i + 1}/${targets.length} 대리점 게시 중…`;
-        const { data: post, error } = await sb.from('posts').insert({ agency_code: code, kind, title, body }).select('id').single();
+        const { data: post, error } = await sb.from('posts').insert({ agency_code: code, kind, title, body, ...(admin?{}:{question_topic:f.elements.topic.value}) }).select('id').single();
         if (error) throw error;
         lastId = post.id;
         for (const file of files) await uploadFile(code, post.id, file);
       }
       toast(targets.length > 1 ? `${targets.length}개 대리점에 게시했습니다.` : '등록했습니다.');
-      st.compose = false;
+      bustBadges(); st.compose = false;
       if (targets.length === 1) { st.agency = targets[0]; st.postId = lastId; }
       render();
     } catch (err) { fail(err); btn.disabled = false; prog.textContent = ''; }
@@ -1279,22 +1442,32 @@ async function viewFiles(main) {
 // ---------------- 담당자 매핑 (총관리자) — 대리점코드 → 담당자·팀 (v33 hq_agency_map) ----------------
 // 본사 담당자는 이 표에서 자기 이름인 대리점을, 팀장(hq_leads)은 자기 팀 대리점을 봄. 여기서 고친 줄은 '고정'되어 네이버 정산을 올려도 바뀌지 않음
 async function viewHqMap(main) {
-  const [m, l, d, p] = await Promise.all([
+  if (!isSuper()) return;
+  const [m, l, d, p, prospects, history] = await Promise.all([
     sb.from('hq_agency_map').select('*').order('agency_code'),
     sb.from('hq_leads').select('*').order('team'),
     sb.from('agency_directory').select('code,name'),
-    sb.from('profiles').select('contact_name,role,status').in('role', ['manager', 'admin']),
+    sb.from('profiles').select('id,email,contact_name,role,status').in('role', ['manager', 'admin']),
+    sb.from('profiles').select('id,requested_name,contact_name,sales_manager_id,sales_rep').eq('role','prospect'),
+    sb.from('sales_transfers').select('*').order('id',{ascending:false}).limit(100),
   ]);
   if (m.error) { main.innerHTML = '<div class="card empty">담당자 매핑을 쓰려면 데이터베이스 변경(v33)을 먼저 적용해야 합니다.</div>'; return; }
+  for (const res of [p, prospects, history, d]) if (res.error) throw res.error;
+  const staff = (p.data || []).filter(x => x.status==='approved' && x.contact_name && ['admin','manager'].includes(x.role));
   const rows = m.data || [], leads = l.data || [], dir = new Map((d.data || []).map((x) => [String(x.code), x.name]));
   agencies.forEach((a) => { if (!dir.has(String(a.code))) dir.set(String(a.code), a.name); });
   rows.forEach((r) => { if (!dir.has(r.agency_code)) dir.set(r.agency_code, ''); });
+  for (const a of agencies) {
+    const current = staff.find(x => x.id===a.manager_id);
+    const mapped = rows.find(r => r.agency_code===a.code);
+    if (!current) continue;
+    if (!mapped) rows.push({agency_code:a.code,mgr_name:current.contact_name,team:''});
+    else if (mapped.mgr_name!==current.contact_name) mapped.actual=current.contact_name;
+  }
   const joined = new Set((p.data || []).filter((x) => x.status === 'approved').map((x) => x.contact_name));
-  // 담당자 목록: 매핑에 있는 이름 + 이번에 새로 추가한 이름(st.hmExtra)
-  const extra = st.hmExtra || [];
   const mgrTeam = new Map();
   rows.forEach((r) => { if (r.mgr_name && !mgrTeam.has(r.mgr_name)) mgrTeam.set(r.mgr_name, r.team); });
-  extra.forEach(([n, t]) => { if (!mgrTeam.has(n)) mgrTeam.set(n, t); });
+
   const teams = [...new Set([...mgrTeam.values(), ...leads.map((x) => x.team), '채널영업1팀', '채널영업2팀'].filter(Boolean))].sort();
   const cnt = (n) => rows.filter((r) => r.mgr_name === n).length;
   const unmapped = [...dir.keys()].filter((c) => !rows.some((r) => r.agency_code === c)).sort((a, b) => Number(a) - Number(b));
@@ -1303,24 +1476,49 @@ async function viewHqMap(main) {
   const list = sel === '__none' ? unmapped.map((c) => ({ agency_code: c, mgr_name: '', team: '', src_month: '' }))
     : rows.filter((r) => sel === '__all' || r.mgr_name === sel);
   const title = sel === '__all' ? `전체 매핑 ${rows.length}곳` : sel === '__none' ? `담당자 없는 대리점 ${unmapped.length}곳` : `${sel} · ${mgrTeam.get(sel) || ''}`;
-  const targets = [...mgrTeam.keys()].sort((a, b) => (mgrTeam.get(a) || '').localeCompare(mgrTeam.get(b) || '') || a.localeCompare(b));
-  main.innerHTML = `<div class="iss-head"><div><h2>담당자 매핑</h2><p>왼쪽에서 담당자를 고르고, 오른쪽에서 대리점을 체크해 <b>다른 담당자에게 옮기면</b> 됩니다. 본사 직원은 자기 이름의 대리점을, 팀장은 팀 전체를 봅니다. 여기서 옮긴 대리점은 고정되어 네이버 정산을 올려도 바뀌지 않습니다.</p></div></div>
+  const targets = [...mgrTeam.keys()].sort((a,b)=>a.localeCompare(b));
+  if (targets.some(n=>!mgrTeam.get(n))) teams.push('');
+  const newRows = (prospects.data || []).sort((a,b)=>Number(!!a.sales_manager_id)-Number(!!b.sales_manager_id));
+  const choices = staff.map(u=>`<option value="${esc(u.id)}">${esc(u.contact_name)} · ${esc(u.email)}</option>`).join('');
+  async function move(codes, ids, target, team) {
+    const dest=staff.find(x=>x.id===target);
+    if (!dest || !codes.length && !ids.length) return toast('대상과 받을 담당자를 선택하세요.',true);
+    if (!confirm(`기존 ${codes.length}곳, 신규 ${ids.length}곳을 ${dest.contact_name}(${dest.email}) 담당으로 이관할까요? 진행 중 문의와 계약 알림도 함께 넘어갑니다.`)) return;
+    const buttons=main.querySelectorAll('#hmGo,#newMove');
+    if ([...buttons].some(b=>b.disabled)) return;
+    buttons.forEach(b=>b.disabled=true);
+    try {
+      const {data,error}=await sb.rpc('sales_move',{p_codes:codes,p_prospects:ids,p_target:target,p_team:team || null});
+      if (error) throw error;
+      toast(data+'곳을 이관했습니다.'); bustBadges(); await boot();
+    } finally { buttons.forEach(b=>b.disabled=false); }
+  }
+  main.innerHTML = `<div class="iss-head"><div><h2>담당자 매핑</h2><p>왼쪽에서 담당자를 고르고, 오른쪽에서 대리점을 체크해 <b>다른 담당자에게 옮기면</b> 됩니다. 이관한 대리점은 정산을 올려도 담당자가 유지됩니다.</p></div></div>
+    <details class="card" style="padding:16px;margin-bottom:12px" ${st.hmProspects?'open':''}>
+      <summary>신규 대리점 배정·이관 · 미배정 ${newRows.filter(x=>!x.sales_manager_id).length}곳</summary>
+      <div class="bar"><input type="search" id="newQ" placeholder="상호·대표자·담당자 찾기"><label><input type="checkbox" id="newAll"> 전체 선택</label></div>
+      <div class="agency-pick">${newRows.map(x=>`<label><input type="checkbox" value="${esc(x.id)}" data-prospect> ${esc(x.requested_name)} · ${esc(x.contact_name)} · ${x.sales_manager_id?esc(x.sales_rep):'미배정'}</label>`).join('')||'신규 대리점이 없습니다.'}</div>
+      <div class="bar"><select id="newTo"><option value="">받을 담당자</option>${choices}</select><button class="btn primary" id="newMove">배정·이관</button></div>
+    </details>
+    <details class="card" style="padding:16px;margin-bottom:12px"><summary>최근 이관 기록 100건</summary>
+      ${(history.data||[]).map(h=>`<p class="hint">${fmt(h.changed_at)} · ${esc(h.subject)} · ${esc(h.previous_name||'미배정')} → ${esc(h.next_name)} · 처리 ${esc(staff.find(x=>x.id===h.changed_by)?.contact_name||h.changed_by)}</p>`).join('')||'이관 기록이 없습니다.'}
+    </details>
     <div class="hm2">
       <aside class="card hm2-side">
         <button type="button" class="hm2-it ${sel === '__all' ? 'on' : ''}" data-hs="__all"><span>전체</span><small>${rows.length}</small></button>
         <button type="button" class="hm2-it warn ${sel === '__none' ? 'on' : ''}" data-hs="__none"><span>담당자 없음</span><small>${unmapped.length}</small></button>
         ${teams.map((t) => { const lead = leads.find((x) => x.team === t); const ms = targets.filter((n) => mgrTeam.get(n) === t);
-          return `<div class="hm2-team"><div class="hm2-th"><b>${esc(t)}</b>${lead ? `<button type="button" class="hm2-lead" data-hlead="${esc(t)}" title="팀장: 팀 전체를 봅니다 (눌러서 변경)">팀장 ${esc(lead.name)}</button>` : `<button type="button" class="link small" data-hlead="${esc(t)}">팀장 지정</button>`}</div>
+          return `<div class="hm2-team"><div class="hm2-th"><b>${esc(t||'팀 미지정')}</b>${!t ? '' : lead ? `<button type="button" class="hm2-lead" data-hlead="${esc(t)}" title="팀장: 팀 전체를 봅니다 (눌러서 변경)">팀장 ${esc(lead.name)}</button>` : `<button type="button" class="link small" data-hlead="${esc(t)}">팀장 지정</button>`}</div>
           ${ms.map((n) => `<button type="button" class="hm2-it ${sel === n ? 'on' : ''}" data-hs="${esc(n)}"><span>${esc(n)}${joined.has(n) ? ' <i class="hm2-on" title="사이트 가입함">●</i>' : ''}</span><small>${cnt(n)}</small></button>`).join('') || '<p class="muted small" style="margin:4px 10px">담당자 없음</p>'}</div>`; }).join('')}
-        <button type="button" class="btn small block" id="hmNewMgr" style="margin-top:10px">＋ 담당자 추가</button>
         <p class="muted small hm2-legend">● 사이트 가입함</p>
       </aside>
       <section class="card hm2-main">
         <div class="hm2-head"><h3>${esc(title)}</h3><input type="search" id="hmQ" class="ns-search" placeholder="코드·대리점명 찾기" value="${esc(q)}"></div>
-        <div class="hm2-bar"><label class="hm2-all"><input type="checkbox" id="hmAll"> 전체 선택</label>
-          <span class="hm2-move" hidden><b id="hmN">0</b>곳을 <select id="hmTo"><option value="">— 옮길 담당자 —</option>${teams.map((t) => `<optgroup label="${esc(t)}">${targets.filter((n) => mgrTeam.get(n) === t).map((n) => `<option ${n === sel ? 'disabled' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}${sel !== '__none' ? '<option value="__none">담당자 없음으로 빼기</option>' : ''}</select>
+        <div class="hm2-bar" style="flex-wrap:wrap"><label class="hm2-all"><input type="checkbox" id="hmAll"> 전체 선택</label>
+          <span class="hm2-move" style="flex-wrap:wrap;max-width:100%" hidden><b id="hmN">0</b>곳을 <select id="hmTo" style="max-width:100%"><option value="">— 받을 담당자 —</option>${choices}</select>
+          <select id="hmTeam" aria-label="이관 팀"><option value="">기존 담당 팀 자동</option>${teams.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
           <button type="button" class="btn small primary" id="hmGo">옮기기</button></span></div>
-        <div class="hm2-list">${list.map((r) => `<label class="hm2-row" data-hm="${esc(r.agency_code)}"><input type="checkbox" class="hm-ck"><span class="hm2-code">${esc(r.agency_code)}</span><span class="hm2-name">${esc(dir.get(r.agency_code) || '')}</span>
+        <div class="hm2-list">${list.map((r) => `<label class="hm2-row" data-hm="${esc(r.agency_code)}"><input type="checkbox" class="hm-ck"><span class="hm2-code">${esc(r.agency_code)}</span><span class="hm2-name">${esc(dir.get(r.agency_code) || '')}${r.actual?' · 알림 담당 '+esc(r.actual):''}</span>
             ${sel === '__all' ? `<span class="hm2-who">${esc(r.mgr_name)}</span>` : ''}${r.locked ? '<span class="hm2-lock" title="본사 지정: 정산을 올려도 안 바뀜">고정</span>' : ''}</label>`).join('') || '<p class="muted" style="padding:16px">대리점이 없습니다.</p>'}</div>
       </section>
     </div>`;
@@ -1333,27 +1531,15 @@ async function viewHqMap(main) {
   main.querySelectorAll('.hm-ck').forEach((c) => c.onchange = upd);
   main.querySelector('#hmAll').onchange = (e) => { main.querySelectorAll('.hm2-row:not([hidden]) .hm-ck').forEach((c) => { c.checked = e.target.checked; }); upd(); };
   main.querySelectorAll('[data-hs]').forEach((b) => b.onclick = () => { st.hmSel = b.dataset.hs; st.hmQ = ''; render(); });
-  main.querySelector('#hmGo').onclick = async () => {
-    const codes = cks(), to = main.querySelector('#hmTo').value;
-    if (!to) return fail(new Error('옮길 담당자를 골라 주세요.'));
-    try {
-      if (to === '__none') {
-        if (!confirm(`${codes.length}곳을 담당자 없음으로 뺄까요? 해당 본사 직원이 이 대리점들을 못 보게 됩니다.`)) return;
-        const { error } = await sb.from('hq_agency_map').delete().in('agency_code', codes); if (error) throw error;
-      } else {
-        const now = new Date().toISOString();
-        const { error } = await sb.from('hq_agency_map').upsert(codes.map((c) => ({ agency_code: c, mgr_name: to, team: mgrTeam.get(to) || '', src_month: '본사 지정', locked: true, updated_at: now })));
-        if (error) throw error;
-      }
-      toast(`${codes.length}곳을 ${to === '__none' ? '담당자 없음으로' : to + ' 담당으로'} 옮겼습니다.`); render();
-    } catch (e) { fail(e); }
-  };
-  main.querySelector('#hmNewMgr').onclick = () => modal('담당자 추가', `<p class="hint">새 담당자를 목록에 추가합니다. 추가한 뒤 '담당자 없음'이나 다른 담당자 목록에서 대리점을 체크해 옮기면 됩니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
-      <label class="field"><span>이름</span><input name="name" required autocomplete="off"></label>
-      <label class="field"><span>팀</span><select name="team">${teams.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>`, async (v) => {
-    const n = v.name.trim(); if (!n) throw new Error('이름을 넣어 주세요.');
-    st.hmExtra = [...extra, [n, v.team]]; st.hmSel = '__none'; render();
+  const inputs=()=>[...main.querySelectorAll('[data-prospect]')].filter(x=>!x.parentElement.hidden);
+  const search=main.querySelector('#newQ');
+  liveSearch(search,()=>{
+    main.querySelectorAll('[data-prospect]').forEach(x=>{x.parentElement.hidden=!x.parentElement.textContent.includes(search.value.trim());});
+    main.querySelector('#newAll').checked=false;
   });
+  main.querySelector('#newAll').onchange=e=>inputs().forEach(x=>x.checked=e.target.checked);
+  main.querySelector('#newMove').onclick=()=>move([],inputs().filter(x=>x.checked).map(x=>x.value),main.querySelector('#newTo').value).catch(fail);
+  main.querySelector('#hmGo').onclick=()=>move(cks(),[],main.querySelector('#hmTo').value,main.querySelector('#hmTeam').value).catch(fail);
   main.querySelectorAll('[data-hlead]').forEach((b) => b.onclick = () => { const t = b.dataset.hlead, cur = leads.find((x) => x.team === t);
     modal(`${t} 팀장`, `<p class="hint">팀장은 ${esc(t)} 대리점 전체를 봅니다. 이름은 초대할 때 적는 이름과 같아야 합니다.</p>
       <label class="field"><span>팀장 이름</span><input name="name" value="${esc(cur?.name || '')}" autocomplete="off" placeholder="비우면 팀장 지정 해제"></label>`, async (v) => {
@@ -1422,8 +1608,8 @@ async function viewUsers(main) {
       if (!confirm('이 계정을 본사 담당자로 지정할까요?\n배정한 대리점의 게시판·자료·가입 승인을 관리할 수 있게 됩니다.')) return;
       patch = { status: 'approved', role: 'manager', agency_code: null, agency_role: 'staff' };
     } else if (act === 'unmgr') {
-      if (!confirm('본사 담당자 권한을 해제할까요? 배정된 대리점은 총관리자 관리로 돌아갑니다.')) return;
-      await sb.from('agencies').update({ manager_id: null }).eq('manager_id', id);
+      if (!confirm('본사 담당자 권한을 해제할까요? 배정된 대리점은 먼저 이관해야 합니다.')) return;
+
       patch = { status: 'rejected', role: 'agency', agency_code: null };
     } else if (act === 'approve' || act === 'move') {
       if (!code) return toast('연결할 대리점을 선택하세요.', true);
@@ -1546,8 +1732,8 @@ async function viewMenus(main) {
 
 async function viewAgencies(main) {
   const { data: users } = await sb.from('profiles').select('id,agency_code,status,role,agency_role,contact_name,email,phone,created_at').eq('status', 'approved');
-  const mgrs = (users || []).filter((u) => u.role === 'manager');
-  const mgrSel = (a) => `<select class="mg"><option value="">총관리자 직접</option>${mgrs.map((m) => `<option value="${m.id}" ${a.manager_id === m.id ? 'selected' : ''}>${esc(m.contact_name || m.email)}</option>`).join('')}</select>`;
+  const mgrs = (users || []).filter((u) => ['manager','admin'].includes(u.role));
+  const mgrSel = a => esc(mgrs.find(m => m.id === a.manager_id)?.contact_name || '총관리자 직접');
   const byAg = {}; (users || []).forEach((u) => { if (u.agency_code && u.role === 'agency') (byAg[u.agency_code] ||= []).push(u); });
   Object.values(byAg).forEach((l) => l.sort((a, b) => (a.agency_role === 'owner' ? 0 : 1) - (b.agency_role === 'owner' ? 0 : 1) || String(a.created_at).localeCompare(b.created_at)));
   const userCell = (a) => {
@@ -1561,7 +1747,7 @@ async function viewAgencies(main) {
         <td style="text-align:right"><button class="btn small" data-urole="${u.id}" disabled>변경</button></td></tr>`).join('')}</tbody></table>
       <p class="hint">대표는 계약·대리점 정보·직원 승인 메뉴를 쓰고, 전자계약에 날인할 수 있습니다. 직원은 공지·자료실·게시판만 씁니다.</p></td></tr>`;
   main.innerHTML = `
-    <div class="bar"><h2>대리점 관리</h2><div class="grow"></div><span style="color:var(--muted);font-size:13px">${agencies.length}곳</span></div>
+    <div class="bar"><h2>대리점 관리</h2><span class="hint">담당자 변경은 담당자 매핑에서 진행하세요.</span><div class="grow"></div><span style="color:var(--muted);font-size:13px">${agencies.length}곳</span></div>
     <form class="card form-card" id="af" style="max-width:none;margin-bottom:16px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="margin:0;width:140px"><span>대리점 코드</span><input type="text" name="code" required></label>
       <label class="field" style="margin:0;flex:1;min-width:200px"><span>대리점명</span><input type="text" name="name" required></label>
@@ -1602,7 +1788,7 @@ async function viewAgencies(main) {
   main.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr'); const code = tr.dataset.c;
     if (b.dataset.act === 'save') {
-      const { error } = await sb.from('agencies').update({ name: tr.querySelector('.nm').value.trim(), manager_id: tr.querySelector('.mg').value || null }).eq('code', code);
+      const { error } = await sb.from('agencies').update({ name: tr.querySelector('.nm').value.trim() }).eq('code', code);
       if (error) return fail(error); toast('저장했습니다.'); boot();
     } else {
       if (!confirm(`${code} 대리점을 삭제할까요?\n이 대리점의 게시글·자료 기록도 함께 삭제됩니다.`)) return;
@@ -1651,13 +1837,13 @@ async function briefDetails(k, ctx) {
   const last = (p) => (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop();
   const ag = (code) => `${code} ${agencyName(code)}`;
   if (k === 'inbox') {
-    const { data } = await sb.from('posts').select('id,title,agency_code,last_activity,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200);
-    return (data || []).filter((p) => { const c = last(p); return !c || c.author_role !== 'admin'; })
+    const { data } = await sb.from('posts').select('id,title,agency_code,last_activity,comments(author_role,created_at)').eq('kind', 'question').in('question_state',Q_ACTIVE).order('last_activity', { ascending: false }).limit(200);
+    return (data || [])
       .map((p) => ({ t: p.title, sub: `${ag(p.agency_code)} · ${last(p) ? '추가 문의' : '새 문의'} · ${fmt(p.last_activity)}`, nav: { tab: 'inbox', postId: p.id } }));
   }
   if (k === 'board') {
     const { data } = await sb.from('posts').select('id,title,last_activity,comments(author_role,created_at,body)').eq('agency_code', me.agency_code).eq('kind', 'question').order('last_activity', { ascending: false }).limit(100);
-    const ans = (data || []).filter((p) => last(p)?.author_role === 'admin');
+    const ans = (data || []).filter((p) => ['admin','manager'].includes(last(p)?.author_role));
     const { mine } = await readMap(ans.map((p) => p.id));
     return ans.filter((p) => !mine[p.id] || new Date(mine[p.id]) < new Date(last(p).created_at))
       .map((p) => ({ t: p.title, sub: `답변: ${String(last(p).body || '').replace(/\s+/g, ' ').slice(0, 40)} · ${fmt(last(p).created_at)}`, nav: { tab: 'board', postId: p.id } }));
@@ -1756,8 +1942,8 @@ function bindNameEdit(root, users) {
     modal('이름·연락처 수정', `<p class="hint">${esc(u.email)}</p>
       <label class="field"><span>이름 <small>(대표자·직원 본인 실명)</small></span><input type="text" name="name" required maxlength="30" autocomplete="off" value="${esc(u.contact_name || '')}"></label>
       <label class="field"><span>연락처</span><input type="tel" name="phone" maxlength="20" value="${esc(u.phone || '')}"></label>
-      ${u.requested_role === 'prospect' ? `<label class="field"><span>KICC 영업담당자 <small>(개설 서류 받는 사람)</small></span><input type="text" name="rep" maxlength="20" value="${esc(u.sales_rep || '')}"></label>` : ''}`, async (v) => {
-      const { error } = await sb.from('profiles').update({ contact_name: v.name.trim(), phone: v.phone.trim(), ...(v.rep !== undefined ? { sales_rep: v.rep.trim() } : {}) }).eq('id', u.id);
+      ${u.role === 'prospect' ? '담당자는 총관리자의 담당자 매핑에서 변경합니다.' : ''}`, async (v) => {
+      const { error } = await sb.from('profiles').update({ contact_name: v.name.trim(), phone: v.phone.trim() }).eq('id', u.id);
       if (error) throw error; toast('저장했습니다.'); render();
     });
   });
@@ -3145,7 +3331,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=b648e2b')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=1e5b639')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3171,7 +3357,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=b648e2b')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=1e5b639')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3325,12 +3511,13 @@ function ago(d) {
 
 // ---------- 정책 요약 (홈 화면 · 로그인 팝업) ----------
 let policyCache;
-async function loadPolicy() {
-  if (policyCache !== undefined) return policyCache;
+async function loadPolicy(refresh = false) {
+  if (!refresh && policyCache !== undefined) return policyCache;
   try {   // 사이트에서 편집한 내용(DB)이 있으면 그것을 씀
     const { data, error } = await sb.from('site_settings').select('value').eq('key', 'policy').maybeSingle();
     if (!error && data?.value) return (policyCache = data.value);
-  } catch { /* 표가 아직 없으면 아래 파일로 */ }
+    if (error && refresh) return null;
+  } catch { if (refresh) return null; }
   try {
     // 저장소 캐시(기본 1시간) 때문에 옛 정책이 보이지 않게, 매번 새 주소로 받아 옴
     const { data: su, error } = await sb.storage.from(BUCKET).createSignedUrl('common/policy-summary.json', 60);
@@ -3348,6 +3535,76 @@ function policyCardsHtml(P, compact = false) {
     ${compact ? '' : `<ul>${c.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`}
     ${c.page ? '<span class="pol-more">자세히 ›</span>' : ''}</article>`).join('')}</div>`;
 }
+// 커넥트 설치 실적 기반 추정. 계산은 원 단위, 정책 편집은 만원 단위.
+// 순위에 담긴 월간 수량을 한 번만 사용한다. 전일 수량은 월간에 이미 포함된다.
+function connectTerms(P) {
+  const c = P?.calc?.connect;
+  if (!c) return null;
+  // 기존 정책의 장비당 17만원에는 100대당 300만원을 나눈 3만원이 포함돼 있다.
+  const original = c.unitPay === 17 && c.storePay === 13 && c.equip === 1.5;
+  const rule = c.income || (original ? {
+    from:'2026-11-01', to:'2026-12-31', until:'2026-12-24', discount:2, extra:2, every:100, allocated:3
+  } : null);
+  if (!rule) return null;
+  const date = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+    && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
+  const money = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000000;
+  const qty = n => Number.isSafeInteger(n) && n > 0;
+  const rows = a => Array.isArray(a) && a.every(r => Array.isArray(r) && qty(r[0]) && money(r[1]))
+    && new Set(a.map(r=>r[0])).size === a.length;
+  if (![rule.from,rule.to,rule.until].every(date) || rule.from > rule.to ||
+      ![c.unitPay,c.storePay,c.equip,rule.discount,rule.extra,rule.allocated].every(money) ||
+      !qty(rule.every) || rule.allocated > c.unitPay || !rows(c.cum) || !rows(c.milestones) ||
+      (rule.allocated && c.cum.some(([n]) => n === rule.every))) return null;
+  return rule;
+}
+// 예상 수익 (12/16 사용자 기준): 이번 달 설치 대수 × 항목별 단가. 가맹점 1곳당 1대로 계산(추가 설치분 미반영),
+// 즉시 할인은 적용한 것으로 보고 장비값 실부담 1.5만원. 단가는 정책 요약(장비당 17·가맹점당 13·장비값 1.5만원)과 맞을 때만 계산.
+const INCOME_ITEMS = [
+  ['장비당 지급', [['커넥트 설치 인센티브', 50000], ['특별 인센티브', 90000, '프로모션 종료 후 일괄 정산'], ['누적 설치 인센티브', 30000, '100대당 300만원을 대당으로 환산']]],
+  ['가맹점당 지급', [['우수대리점 추가 인센티브', 70000], ['place+ 연동', 40000], ['페이스사인 첫 결제 이벤트', 20000]]],
+  ['장비값', [['장비값 실부담', -15000, '305,000 − H/W 지원금 270,000 − 즉시 할인 20,000']]],
+];
+function connectEstimate(P, m) {
+  const c = P?.calc?.connect, rule = connectTerms(P) || {}, from = rule.from || '2026-11-01', to = rule.to || '2026-12-31';
+  const n = m?.monthly, date = String(m?.date || '');
+  if (!Number.isSafeInteger(n) || n < 0) return { message: '설치 자료를 확인 중입니다.' };
+  if (!c || c.unitPay !== 17 || c.storePay !== 13 || c.equip !== 1.5 || date < from || date > to)
+    return { message: '해당 실적월의 수익 정책 확인이 필요합니다.' };
+  const groups = INCOME_ITEMS.map(([g, items]) => [g, items.map(([label, unit, note]) => ({ label, unit, note, amount: unit * n }))]);
+  const sum = groups.reduce((a, [, items]) => a + items.reduce((b, x) => b + x.amount, 0), 0);
+  return { n, daily: m.daily, total: m.total, groups, sum, from, to };
+}
+const incomeNum = (n) => Number(n || 0).toLocaleString('ko-KR');
+function incomeOne(m, P, showName) {
+  const a = connectEstimate(P, m);
+  const head = showName ? `<div class="ci-name">${esc(m.name || m.code)}${m.mine ? ' <small>(우리 대리점)</small>' : ''}</div>` : '';
+  if (a.message) return `<div class="ci-one">${head}<p class="hint">${esc(a.message)}</p></div>`;
+  const month = Number(String(m.date).slice(5, 7));
+  return `<div class="ci-one">${head}
+    <div class="ci-grid">
+      <div><div class="ci-label">${month}월 예상 수익 · 부가세 별도</div><strong>${incomeNum(a.sum)}원</strong></div>
+      <div><div class="ci-label">${month}월 설치</div><b>${incomeNum(a.n)}대</b><small>전일 ${incomeNum(a.daily)}대 포함</small></div>
+      <div><div class="ci-label">누적 설치</div><b>${incomeNum(a.total)}대</b></div>
+    </div>
+    <div class="ci-lines">${a.groups.map(([g, items]) => `<div class="ci-g">${esc(g)}</div>${items.map((x) =>
+      `<div><span>${esc(x.label)} <small>${incomeNum(Math.abs(x.unit))}원 × ${incomeNum(a.n)}${x.unit < 0 ? '대' : g === '가맹점당 지급' ? '곳' : '대'}</small></span><b>${x.amount < 0 ? '−' : ''}${incomeNum(Math.abs(x.amount))}원</b></div>`).join('')}`).join('')}
+      <div class="ci-sum"><span>예상 합계 · 부가세 별도</span><b>${incomeNum(a.sum)}원</b></div></div></div>`;
+}
+function incomeCard(P, r, error) {
+  const label = '커넥트 예상 수익';
+  if (error) return `<section class="ci"><b>${label}</b><p class="hint">순위 조회에 실패했습니다. 잠시 후 다시 열어 주세요.</p></section>`;
+  const ms = (r?.members || []).map((m) => ({ ...m, date: r.date }));
+  if (!ms.length) return `<section class="ci"><b>${label}</b><p class="hint">순위 자료 또는 대리점 코드 연결을 확인 중입니다.</p></section>`;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  return `<section class="ci" aria-label="${label}">
+    <div class="ci-top"><h3>${label}</h3><small>${esc(r.date)} 설치분까지 · ${esc(r.base_date)} 기준${r.base_date < today ? ' · 최신 자료 대기' : ''}</small></div>
+    ${ms.length > 1 ? '<p class="hint">순위는 두 대리점 합산, 수익은 대리점별로 따로 계산합니다.</p>' : ''}
+    ${ms.map((m) => incomeOne(m, P, ms.length > 1)).join('')}
+    <p class="ci-note">이번 달 설치 대수 기준이며, 가맹점 1곳당 1대로 계산해 <b>기존 가맹점 추가 설치분은 반영되지 않습니다</b>. 즉시 할인을 적용한 장비값 1.5만원을 뺐고, 순승인 등 지급 요건 충족을 가정한 예상치입니다. place+ 연동·페이스사인 이벤트 일부는 네이버가 대리점 직원에게 직접 지급합니다. 유지보수료·이지QR 제외, 실제 금액은 정산·지급에서 확인하세요.</p></section>`;
+}
+function bindIncome() {}
+
 function policyCalc(P, n, m) {
   const C = P.calc.connect, Q = P.calc.qr, rows = [];
   if (n > 0 && C.unitPay !== undefined) {   // 가맹점마다 1대 설치 기준
@@ -3373,7 +3630,7 @@ function policyHtml(P) {
   return `<div class="pol">
     <p class="pol-head"><span class="pol-period">${esc(P.period)}</span> ${esc(P.headline)}</p>
     ${policyCardsHtml(P)}
-    <section class="pol-calc"><h4>우리 대리점 예상 수익 계산</h4>
+    <section class="pol-calc"><h4>수량별 모의 계산</h4><p class="hint">아래는 직접 입력한 수량 기준입니다. 홈의 예상 수익은 실제 월간 설치 대수와 누적 구간 달성 여부로 계산합니다.</p>
       <div class="pol-in"><label>Npay connect 설치 가맹점 <input type="number" min="0" step="1" value="10" id="pcN"> 곳 <small class="muted">(가맹점마다 1대)</small></label>
         <label>네이버 이지QR 설치 <input type="number" min="0" step="1" value="50" id="pcM"> 곳</label></div>
       <div id="pcOut"></div></section>
@@ -3402,6 +3659,7 @@ const pairsParse = (t) => String(t || '').split(/[,\n]/).map((x) => x.trim()).fi
 function editPolicy(P0) {
   const P = JSON.parse(JSON.stringify(P0 || { title: '', period: '', headline: '', cards: [], calc: { connect: {}, qr: {} }, notes: [] }));
   const C = P.calc?.connect || {}, Q = P.calc?.qr || {};
+  const rule = C.income || connectTerms(P) || {};
   let uid = 0;
   const cardHtml = (c = {}, i) => `<fieldset class="pe-card" data-uid="${++uid}"><legend>카드 ${i + 1} <button type="button" class="link danger" data-pedel>삭제</button></legend>
     <div class="pe-g3"><label class="field"><span>꼬리표</span><input data-k="tag" value="${esc(c.tag || '')}" placeholder="Npay connect"></label>
@@ -3426,6 +3684,12 @@ function editPolicy(P0) {
       <label class="field"><span>Npay 장비값 실부담</span><input name="equip" type="number" step="0.1" value="${C.equip ?? ''}"></label></div>
     <div class="pe-g2"><label class="field"><span>Npay 누적 인센티브 (대수:금액, 반복 지급)</span><input name="cum" value="${esc(pairsTxt(C.cum))}" placeholder="1000:1000"></label>
       <label class="field"><span>Npay 달성 보너스 (대수:금액, 1회)</span><input name="milestones" value="${esc(pairsTxt(C.milestones))}" placeholder="3000:3000, 5000:5000"></label></div>
+    <h4 class="pe-h">순위 연동 예상 수익 <small>단위는 만원, 시작일은 매월 1일</small></h4>
+    <p class="hint">정책 시작일을 비우면 자동 계산을 중지합니다. 장비당 금액에 포함된 누적 환산분은 먼저 뺀 뒤 구간 달성 시에만 더합니다. 위 반복 지급 칸에는 같은 구간을 다시 넣지 마세요.</p>
+    <div class="pe-g3">${[['from','정책 시작일'],['to','정책 종료일'],['until','즉시 할인 주문 마감일']].map(([k,label])=>
+      `<label class="field"><span>${label}</span><input type="date" name="income_${k}" value="${esc(rule[k]||'')}"></label>`).join('')}</div>
+    <div class="pe-g2">${[['allocated','장비당 누적 환산분'],['every','반복 지급 기준 (대)'],['discount','즉시 할인액'],['extra','추가 장비 실부담 차액']].map(([k,label])=>
+      `<label class="field"><span>${label}</span><input type="number" min="0" step="${k==='every'?1:0.1}" name="income_${k}" value="${esc(rule[k]??'')}"></label>`).join('')}</div>
     <div class="pe-g2"><label class="field"><span>이지QR 가맹점당 금액</span><input name="qrPer" type="number" step="0.1" value="${Q.per ?? ''}"></label>
       <label class="field"><span>이지QR 우수 대리점 (곳:금액)</span><input name="qrTiers" value="${esc(pairsTxt(Q.tiers))}" placeholder="50:250, 100:600"></label></div>
     <label class="field"><span>아래 안내 문구 (한 줄에 하나)</span><textarea name="notes" rows="4">${esc((P.notes || []).join('\n'))}</textarea></label>
@@ -3441,6 +3705,9 @@ function editPolicy(P0) {
         cum: pairsParse(v.cum), milestones: pairsParse(v.milestones) }, qr: { ...Q, per: num(v.qrPer), tiers: pairsParse(v.qrTiers) } },
       notes: v.notes.split('\n').map((x) => x.trim()).filter(Boolean),
       version: v.repop ? `site-${new Date().toISOString().slice(0, 16)}` : (P.version || 'site') };
+    const income = value.calc.connect.income = {from:v.income_from,to:v.income_to,until:v.income_until,
+      discount:num(v.income_discount),extra:num(v.income_extra),every:num(v.income_every),allocated:num(v.income_allocated)};
+    if (income.from && (!income.from.endsWith('-01') || !connectTerms(value))) throw new Error('순위 연동 기간, 단가, 반복 구간 중복을 확인하세요. 시작일은 1일이어야 합니다.');
     const { error } = await sb.from('site_settings').upsert({ key: 'policy', value }, { onConflict: 'key' });
     if (error) throw new Error(error.message.includes('site_settings') ? '정책 편집 기능을 쓰려면 데이터베이스 변경(v12_site_settings.sql)을 먼저 적용해야 합니다.' : error.message);
     policyCache = value; toast('정책 내용을 저장했습니다'); render();
@@ -3555,21 +3822,50 @@ function rkParse(text) {
   const recv = new Date(Date.parse(base + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
   return { base_date: recv, rows: mergeRankRows(rows), total: tot ? Number(tot[1]) : rows.reduce((a, r) => a + r.t, 0) };
 }
-let rankMap = new Map(), rankAuto = new Set(), agDir = new Map(), myRank = null;
+let rankMap = new Map(), rankAuto = new Set(), agDir = new Map();
 // 대리점 화면: 내 순위만 (다른 대리점 이름·수량은 가림)
-function myRankCard(r) {
-  if (!r?.found) return '';
-  const mode = ['m', 'd'].includes(st.rkMode) ? st.rkMode : 't', P = mode === 'm' ? r.pm : mode === 'd' ? (r.pd || null) : r.pt;
+function myRankCard(r, error) {
+  const date = r?.base_date ? String(r.base_date).slice(5).replace('-', '.') + ' 기준' : '';
+  const tabs = [...RK_MODES, ['income', '예상 수익']];
+  return `<div class="card rk">
+    <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(date)}</span></div>
+    <div class="rk-ctl"><div class="rk-seg rk-agency">${tabs.map(([key, label]) =>
+      `<button type="button" data-rkmode="${key}" aria-pressed="${key === 't'}" class="${key === 't' ? 'on' : ''}">${label}</button>`).join('')}</div></div>
+    <div data-rk-results>${myRankResults(r,'t',error)}</div>
+    <div data-rk-income hidden></div></div>`;
+}
+function bindMyRank(root, r, policy, error) {
+  const box = root.querySelector('#rkBox');
+  if (!box) return;
+  const results = box.querySelector('[data-rk-results]');
+  const income = box.querySelector('[data-rk-income]');
+  const buttons = box.querySelectorAll('[data-rkmode]');
+  buttons.forEach(button => button.addEventListener('click', () => {
+    const mode = button.dataset.rkmode;
+    buttons.forEach(b => {
+      b.classList.toggle('on', b === button);
+      b.setAttribute('aria-pressed', String(b === button));
+    });
+    results.hidden = mode === 'income';
+    income.hidden = !results.hidden;
+    if (!results.hidden) results.innerHTML = myRankResults(r, mode, error);
+    else if (!income.firstElementChild) {
+      income.innerHTML = incomeCard(policy, r, error);
+      bindIncome(income, policy, r);
+    }
+  }));
+}
+function myRankResults(r, mode, error) {
+  if (error) return '<p class="rk-empty">순위를 불러오지 못했습니다.</p>';
+  if (!r?.found) return '<p class="rk-empty">우리 대리점의 개별 순위 자료가 없습니다.</p>';
+  const P = mode === 'm' ? r.pm : mode === 'd' ? r.pd : r.pt;
   const medal = (k) => (k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : `${k}위`);
   const d = String(r.base_date).slice(5).replace('-', '.');
-  if (!P) return mode === 'd' ? `<div class="card rk"><div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
-    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <p class="rk-empty">일간 순위는 다음 갱신부터 보입니다.</p></div>` : '';
-  if (mode === 'd' && !P.v) return `<div class="card rk"><div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
-    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  if (!P) return '<p class="rk-empty">순위는 다음 갱신부터 보입니다.</p>';
+  if (mode === 'd' && !P.v) return `
     <div class="rk-me"><div class="rk-big">-</div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div><div class="rk-sub">${esc(d)} 설치 <b>0대</b></div>
     <div class="rk-sub2">이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대</div>
-    <div class="rk-next">1대만 설치해도 일간 순위에 올라갑니다</div></div></div></div>`;
+    <div class="rk-next">1대만 설치해도 일간 순위에 올라갑니다</div></div></div>`;
   let html = '', last = -1;
   const idx = (P.ranks || []).filter((x) => P.i <= 3 ? x.i <= 4 : x.i <= 2 || Math.abs(x.i - P.i) <= 1);
   for (const x of idx) {
@@ -3580,16 +3876,14 @@ function myRankCard(r) {
   }
   const top = Math.max(1, Math.ceil(P.rank / P.n * 100));
   const mv = r.prev && mode === 't' ? r.prev.rank - P.rank : null;
-  return `<div class="card rk">
-    <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
-    <div class="rk-ctl"><div class="rk-seg">${RK_MODES.map(([k, l]) => `<button type="button" data-rkmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="rk-me"><div class="rk-big">${P.rank}<small>위</small></div><div><div class="rk-who">${esc(agencyName(me.agency_code))}</div>
+  return `
+    <div class="rk-me"><div class="rk-big">${P.rank}<small>위</small></div><div><div class="rk-who">${(r.members || []).length > 1 ? esc(r.members.map((x) => x.name).join(' + ')) + ' 합산' : esc(agencyName(me.agency_code))}</div>
       <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${P.v.toLocaleString()}대</b> · ${mode === 'd' ? '' : `상위 ${top}% · `}전체 ${P.n.toLocaleString()}곳</div>
       <div class="rk-sub2">${mode === 't' ? `이번 달 +${r.m.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : mode === 'm' ? `누적 ${r.t.toLocaleString()}대 · 어제 +${r.d.toLocaleString()}대` : `이번 달 +${r.m.toLocaleString()}대 · 누적 ${r.t.toLocaleString()}대`}
         ${mv ? ` · 한 달 전보다 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}계단</b>` : ''}</div>
       ${P.gap ? `<div class="rk-next">한 계단 위까지 <b>${P.gap.toLocaleString()}대</b></div>` : '<div class="rk-next">1위입니다!</div>'}</div></div>
     <ol class="rk-list">${html}</ol>
-    <div class="rk-foot"><span>다른 대리점 이름·수량은 공개되지 않습니다</span></div></div>`;
+    <div class="rk-foot"><span>다른 대리점 이름·수량은 공개되지 않습니다</span></div>`;
 }
 function rankMapDialog(done) {
   const rows = (rankSnap?.rows || []).filter((r) => !rkTest(r.n)).sort((a, b) => b.t - a.t);
@@ -3724,7 +4018,6 @@ function bindRank(root) {
     bindRank(root);   // 바뀐 부분의 버튼 다시 연결 (검색창은 그대로)
   });
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
-  box.querySelectorAll('[data-rkmode]').forEach((b) => b.onclick = () => { st.rkMode = b.dataset.rkmode; box.innerHTML = myRankCard(myRank); bindRank(root); });
   box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
   box.querySelectorAll('[data-rkpaste]').forEach((b) => b.onclick = () => modal('커넥트 설치 현황 갱신',
     `<p class="hint">매일 받는 <b>[KICC] 밴대리점 설치현황</b> 메일 내용을 처음부터 끝까지 복사해 그대로 붙여넣으세요. '누적설치 전체' 표를 읽어 기준일별로 저장합니다(같은 날짜는 덮어씀).</p>
@@ -3787,13 +4080,13 @@ async function viewHome(main, { pendingCnt }) {
     sb.from('lib_pages').select('id,title,icon,category_id,created_at,updated_at,summary,body,featured').order('updated_at', { ascending: false }).limit(12),
     sb.from('lib_categories').select('id,name,icon,parent_id,sort').order('sort').order('id'),
     admin
-      ? sb.from('posts').select('id,comments(author_role,created_at)').eq('kind', 'question').order('last_activity', { ascending: false }).limit(200)
+      ? sb.from('posts').select('id',{count:'exact',head:true}).eq('kind','question').in('question_state',Q_ACTIVE)
       : sb.from('posts').select('id,title,kind,last_activity').eq('agency_code', me.agency_code).order('last_activity', { ascending: false }).limit(4),
     isOwner() ? sb.rpc('my_members') : z,
     sb.from('faqs').select('id,question,category').order('featured', { ascending: false }).order('views', { ascending: false }).limit(5),
     sb.from('lib_pages').select('id,title,icon,category_id,updated_at,created_at,summary,body').eq('featured', true).order('sort').order('updated_at', { ascending: false }).limit(6),
     menuOn('library') ? sb.from('naver_features').select('id,kind,title,body,version,released,created_at,auto').in('kind', ['update', 'notice']).order('released', { ascending: false, nullsFirst: false }).limit(6) : z,
-    loadPolicy(),
+    loadPolicy(!!agencySide && !admin),
     // 오늘의 업계 뉴스 (v46, 매일 아침 자동 수집) — 공개 뉴스라 모두 같은 내용
     sb.from('industry_news').select('day,rank,title,link,source,pub_at,summary').order('day', { ascending: false }).order('rank').limit(8),
   ]);
@@ -3804,7 +4097,7 @@ async function viewHome(main, { pendingCnt }) {
     rankMap = new Map((mp.data || []).map((x) => [x.agency_code, x.rank_name]));
     rankAuto = new Set((mp.data || []).filter((x) => x.auto).map((x) => x.agency_code));
     agDir = new Map((dr.data || []).map((x) => [x.code, x.name]));
-  } else if (!myRk.error && myRk.data?.found) { rkOn = true; myRank = myRk.data; }
+  } else if (agencySide) rkOn = true;
   for (const r of [pins, recent, pages, cats, mine]) if (r.error) throw r.error;
   pins.data = pins.data.filter(pinActive).slice(0, 3);
   const ownerPending = (mmR.data || []).filter((m) => m.status === 'pending').length;
@@ -3842,7 +4135,7 @@ async function viewHome(main, { pendingCnt }) {
 
   let side = '';
   if (admin) {
-    const waiting = mine.data.filter((p) => { const c = (p.comments || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).pop(); return !c || c.author_role !== 'admin'; }).length;
+    const waiting = mine.count || 0;
     side = `<div class="h-stats">
       <button class="h-stat" data-go="inbox"><b>${waiting}</b><span>답변 필요 문의</span></button>
       <button class="h-stat" data-go="users"><b>${pendingCnt}</b><span>가입 승인 대기</span></button>
@@ -3867,7 +4160,7 @@ async function viewHome(main, { pendingCnt }) {
     ${P || rkOn ? `<div class="h-polrow${rkOn ? ' two' : ''}">
     ${P ? `<section class="h-sec h-policy"><div class="h-box-head"><h3>${esc(P.title)} <small class="muted">${esc(P.period)}</small></h3>
       <span class="h-pol-acts">${isSuper() ? '<button class="link" data-poledit>편집</button>' : ''}<button class="link" data-polopen>수익 계산해 보기 ›</button></span></div>${policyCardsHtml(P, true)}</section>` : ''}
-    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isAdmin() ? rankCard(rankSnap) : myRankCard(myRank)}</section>` : ''}</div>` : ''}
+    ${rkOn ? `<section class="h-sec h-rank" id="rkBox">${isAdmin() ? rankCard(rankSnap) : myRankCard(myRk.data, myRk.error)}</section>` : ''}</div>` : ''}
 
     ${isOwner() && ownerPending && menuOn('myagency') ? `<button class="h-alert" data-go="myagency"><span class="t">직원 가입 신청 <b>${ownerPending}건</b>이 승인을 기다리고 있습니다</span><span class="go">확인하기 ›</span></button>` : ''}
     ${pins.data.length && menuOn('notices') ? `<section class="h-pins">${pins.data.map((n) => `<article class="h-pin" data-notice="${n.id}">
@@ -3895,7 +4188,8 @@ async function viewHome(main, { pendingCnt }) {
   bindNewsTicker(main, news);
 
   const go = (patch) => { resetView(); Object.assign(st, { q: '', filter: 'all', libCat: null, libPage: null, libQ: '' }, patch); window.scrollTo(0, 0); render(); };
-  bindRank(main);
+  if (admin) bindRank(main);
+  else if (agencySide) bindMyRank(main, myRk.data, P, myRk.error);
   main.querySelector('[data-poledit]')?.addEventListener('click', () => editPolicy(P));
   main.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ tab: b.dataset.go }));
   main.querySelectorAll('[data-notice]').forEach((b) => b.onclick = () => go({ tab: 'notices', noticeId: Number(b.dataset.notice) }));
@@ -4255,7 +4549,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=b648e2b'), import('./docfill.js?v=b648e2b'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=1e5b639'), import('./docfill.js?v=1e5b639'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4407,7 +4701,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b648e2b')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=1e5b639')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -4690,7 +4984,7 @@ async function viewOnboard(main) {
   const S = Object.fromEntries(states.map((x) => [x.t.key, x]));
   const req = states.filter((x) => x.required);
   const ready = req.filter((x) => x.done).length;
-  const canSubmit = editable && ready === req.length;
+  const canSubmit = editable && !!me.sales_manager_id && ready === req.length;
   const banner = {
     draft: app._reopened ? ['warn', `<b>수정 중입니다.</b> 고칠 부분을 고친 뒤 아래 <b>[본사에 제출]</b>을 다시 눌러 주세요.${app.hq_note ? `<div class="ob-note">${esc(app.hq_note)}</div>` : ''}`] : ['info', '① 기본 정보 입력 → ② 결격사유 확인 → ③ 서류 출력·날인 → ④ 사본 올리기 → ⑤ 원본 우편 발송 순서로 진행한 뒤 <b>제출</b>을 눌러 주세요. 입력한 내용은 자동으로 보관됩니다.'],
     revise: ['warn', `<b>본사에서 보완을 요청했습니다.</b>${app.hq_note ? `<div class="ob-note">${esc(app.hq_note)}</div>` : ''}표시된 서류를 고친 뒤 다시 제출해 주세요.`],
@@ -4717,6 +5011,7 @@ async function viewOnboard(main) {
       <div><h2>대리점 개설 신청</h2><p>${esc(app.company_name || me.requested_name || '')} · 신청번호 ${app.id}</p></div>
       ${stepper(app.status)}
     </section>
+    <div class="ob-banner info">${me.sales_manager_id ? '영업담당자 · ' + esc(obRep) : '담당자 배정 대기 중입니다. 서류를 작성해 두고 배정 후 새로고침하여 제출하세요.'}</div>
     <div class="ob-banner ${banner[0]}">${banner[1]}</div>
     ${reopen}
     <div class="ob-progress"><div class="ob-bar"><i style="width:${req.length ? Math.round(ready / req.length * 100) : 0}%"></i></div>
@@ -4819,7 +5114,7 @@ async function viewOnboardAdmin(main) {
     sb.from('onboard_doc_types').select('*').eq('active', true).order('sort'),
     sb.from('onboard_docs').select('app_id,doc_key,status,data,updated_at'),
     sb.from('onboard_files').select('app_id,doc_key,created_at'),
-    sb.from('profiles').select('id,email,contact_name,phone,requested_name,sales_rep,created_at,last_seen_at').eq('role', 'prospect'),
+    sb.from('profiles').select('id,email,contact_name,phone,requested_name,sales_rep,sales_manager_id,created_at,last_seen_at').eq('role', 'prospect'),
   ]);
   for (const r of [A, T, D]) if (r.error) throw r.error;
   const apps = A.data, types = T.data, docsAll = D.data || [], filesAll = F.data || [];
@@ -4852,13 +5147,16 @@ async function viewOnboardAdmin(main) {
       <div class="grow"><div class="t">${esc(p.requested_name || '(대리점명 미입력)')}</div>
         <div class="meta"><span>${esc(p.contact_name || '-')}</span><span>${esc(p.phone || '')}</span><span>${esc(p.email || '')}</span>${p.sales_rep ? `<span>영업 ${esc(p.sales_rep)}</span>` : ''}</div></div>
       <div class="right"><div>가입 ${fmt(p.created_at).slice(0, 10)}</div><small class="muted">최근 접속 ${ago(p.last_seen_at)}</small></div></div>`;
-  main.innerHTML = `<div class="bar"><h2>대리점 개설 신청</h2></div>
+  main.innerHTML = `<div class="bar"><h2>대리점 개설 신청</h2><button class="btn primary" id="myLink">내 가입 링크 · QR</button>
+      ${isSuper() ? '<button class="btn" id="assignNew">신규 배정·이관 (' + (P.data || []).filter(u => !u.sales_manager_id).length + '건 미배정)</button>' : ''}</div>
     <div class="chips" style="margin-bottom:12px;flex-wrap:wrap">${[['active', '진행 중'], ['draft', '작성 중'], ['submitted', '검토 대기'], ['revise', '보완 요청'], ['approved', '검토 완료'], ['issued', '코드 발급'], ['none', '가입만 함(시작 전)']]
       .map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-of="${k}">${l} ${cnt(k)}</button>`).join('')}</div>
     <div class="card list">${f === 'none'
       ? (notStarted.length ? notStarted.map(noneRow).join('') : '<div class="empty">신규 대리점으로 가입하고 아직 서류를 시작하지 않은 사람이 없습니다.</div>')
       : list.length ? list.map(appRow).join('')
-      : '<div class="empty">해당하는 신청이 없습니다. 신규 대리점은 가입 후 [가입 승인]에서 구분을 \'신규 대리점\'으로 승인하면 서류를 작성할 수 있습니다.</div>'}</div>`;
+      : '<div class="empty">해당하는 신청이 없습니다. 신규 대리점은 가입 직후 서류를 작성할 수 있습니다.</div>'}</div>`;
+  main.querySelector('#myLink').onclick = () => shareSales().catch(fail);
+  if (isSuper()) main.querySelector('#assignNew').onclick = () => { st.tab='hqmap'; st.hmProspects=true; render(); };
   main.querySelectorAll('[data-of]').forEach((b) => b.onclick = () => { st.obFilter = b.dataset.of; render(); });
   main.querySelectorAll('[data-ob]').forEach((el) => el.onclick = () => { st.obId = Number(el.dataset.ob); render(); });
 }
@@ -4903,10 +5201,10 @@ async function viewOnboardDetail(main) {
     <div class="bar"><button class="btn" id="back">← 목록</button><div class="grow"></div>
       ${!issued ? `<button class="btn small" id="revise">보완 요청</button>
         <button class="btn small" id="approve" ${app.status === 'approved' ? 'disabled' : ''}>검토 완료</button>
-        <button class="btn small primary" id="issue">코드 발급</button>` : ''}</div>
+        <button class="btn small primary" id="issue" ${app.status === 'approved' ? '' : 'disabled'}>코드 발급</button>` : ''}</div>
     <section class="ob-hero admin"><div><h2>${esc(app.company_name || '(상호 미입력)')}</h2>
       <p>대표 ${esc(app.ceo_name || '-')} · ${esc(app.phone || '-')} · ${esc(app.email || '-')}<br>${esc(app.address || '')}</p>
-      <p>신청번호 ${app.id} · <span class="ob-chip ${app.status}">${OB_LABEL[app.status]}</span>${app.issued_code ? ` · 발급 코드 <b>${esc(app.issued_code)}</b>` : ''} · 원본 수령 <b data-recn="b">${recN}/${items.length}</b></p></div>
+      <p>신청번호 ${app.id} · 영업 ${esc(obRep || (issued ? "발급 완료" : "배정 대기"))} · <span class="ob-chip ${app.status}">${OB_LABEL[app.status]}</span>${app.issued_code ? ` · 발급 코드 <b>${esc(app.issued_code)}</b>` : ''} · 원본 수령 <b data-recn="b">${recN}/${items.length}</b></p></div>
       ${stepper(app.status)}</section>
     ${yes.some(Boolean) ? `<div class="ob-banner warn">⚠ <b>결격사유 확인에서 "예"로 답한 문항이 ${yes.filter(Boolean).length}개 있습니다.</b> 가맹점모집인 등록 가능 여부를 먼저 확인하세요.</div>` : ''}
     ${app.hq_note ? `<div class="ob-banner warn"><b>대리점에 전달한 안내</b><div class="ob-note">${esc(app.hq_note)}</div></div>` : ''}
@@ -5118,7 +5416,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=b648e2b');
+  const V = await import('./viewer.js?v=1e5b639');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5260,7 +5558,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=b648e2b');
+    const V = await import('./viewer.js?v=1e5b639');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);

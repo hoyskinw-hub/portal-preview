@@ -1991,3 +1991,39 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .nd-list b::before { content: counter(nd) '. '; color: var(--brand); }
 .nd-list small { display: block; color: #8b95a1; font-size: 12px; margin: 3px 0 6px; }
 .nd-list p { margin: 0 0 8px; font-size: 13.5px; color: #4e5968; line-height: 1.55; }
+
+/* 대리점 전용 커넥트 예상 수익 */
+.rk-agency { max-width:100%; flex-wrap:wrap; }
+.rk-agency button { padding:7px clamp(5px,1.8vw,10px); white-space:nowrap; }
+.rk-agency [data-rkmode="income"] { color:var(--brand); }
+.rk .ci { margin-top:12px; color:var(--ink); }
+.ci .ci-top,.ci .ci-next,.ci .ci-lines > div { display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; }
+.ci h3 { font-size:17px; margin:0; }
+.ci small,.ci p,.ci .ci-label { color:#52647b; font-size:13px; line-height:1.55; word-break:keep-all; }
+.ci p { margin:10px 0; }
+.ci .ci-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0; }
+.ci .ci-grid > div + div { border-left:1px solid #dae4f3; padding-left:22px; }
+.ci .ci-grid strong,.ci .ci-grid b { display:block; font-size:22px; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+.ci .ci-grid strong { color:#1758ba; font-size:clamp(24px,6vw,30px); overflow-wrap:anywhere; }
+.ci .ci-next { background:#e6f5ef; color:#086148; font-size:14px; padding:12px 14px; border-radius:10px; }
+.ci summary { cursor:pointer; color:#245fb9; font-size:14px; font-weight:700; }
+.ci .ci-edit { display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-top:14px; }
+.ci .ci-edit label { flex:1; min-width:120px; font-size:13px; }
+.ci .ci-edit input { display:block; width:100%; margin-top:6px; font-size:16px; }
+.ci .ci-lines > div { padding:8px 0; font-size:14px; border-bottom:1px solid #e1e8f2; }
+.ci .ci-lines > div:last-child { color:#1758ba; font-weight:700; }
+.ci .ci-grid > div:first-child { grid-column:1/-1; }
+.ci .ci-grid > div:nth-child(2) { border:0; padding:0; }
+.ci .ci-grid > div:nth-child(3) { padding-left:14px; }
+.ci .ci-grid b { font-size:19px; }
+.ci .ci-lines b { white-space:nowrap; }
+.ci .ci-edit input { margin-top:7px; padding:9px 10px; border:1px solid #bac8dc; border-radius:8px; background:white; color:var(--ink); }
+.ci .ci-edit input:focus { outline:2px solid var(--brand); outline-offset:1px; }
+/* 예상 수익 항목별 표시 (12/16) */
+.ci .ci-one + .ci-one { margin-top:14px; padding-top:14px; border-top:2px solid #e1e8f2; }
+.ci .ci-name { font-weight:700; font-size:15px; margin-bottom:2px; }
+.ci .ci-lines > div.ci-g { display:block; border:0; padding:10px 0 2px; font-size:12px; font-weight:700; color:var(--brand-dark); }
+.ci .ci-lines > div:last-child { color:inherit; font-weight:inherit; }
+.ci .ci-lines > div.ci-sum { color:#1758ba; font-weight:700; border-bottom:0; border-top:1px solid #c9d6ea; margin-top:2px; }
+.ci .ci-lines small { color:#8b95a1; font-size:12px; margin-left:4px; }
+.ci .ci-note { font-size:11.5px; color:#8b95a1; line-height:1.55; margin:12px 0 0; }
