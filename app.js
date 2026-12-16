@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=40d67be';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=7e09150';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3331,7 +3331,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=40d67be')]);
+      const [X, { parseNaverDed, saveNaverDed }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=7e09150')]);
       const P = parseNaverDed(X, await file.arrayBuffer(), todayStr());
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
       pv.innerHTML = `<div class="ns-pv"><b>지급차감 파일</b> · 장비 ${nW(P.devs.size)}대 · 시트 ${P.sheets.map((x) => `${esc(x.name)} ${nW(x.rows)}건`).join(' · ')}
@@ -3357,7 +3357,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=40d67be')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=7e09150')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -3935,7 +3935,7 @@ function rankPreviewIncome(snap, row, code) {
   if (!row) return { base_date: snap.base_date, members: [] };
   const actual = new Date(Date.parse(snap.base_date) - 86400000).toISOString().slice(0, 10);
   const day1 = actual.slice(8) === '01';
-  const one = (r, c) => ({ code: c, name: agencies.find((a) => a.code === c)?.name || r.n, mine: c === code, daily: r.d || 0,
+  const one = (r, c) => ({ code: c, name: agencies.find((a) => a.code === c)?.name || agDir.get(c) || r.n, mine: c === code, daily: r.d || 0,
     monthly: day1 && !r.m ? (r.d || 0) : (r.m || 0), total: r.t || 0 });
   const MERGE = { J정보통신: '759', FM정진정보통신: '516' };
   const members = Array.isArray(row.of) ? (['759', '516'].includes(code) ? row.of.filter((x) => MERGE[x.n]).map((x) => one(x, MERGE[x.n])) : [])
@@ -3949,11 +3949,13 @@ function rankCard(snap) {
   if (view === 'hq' && st.rkMode === 'income') st.rkMode = 't';   // 예상 수익 탭은 대리점 미리보기에만
   const mode = st.rkMode || 't', income = mode === 'income';
   const list = rkRank(snap.rows, income ? 't' : mode);
-  const opts = agencies.slice().sort((a, b) => String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }));
-  const rkNameOf = (code) => { const m = rankMap.get(code); if (m) return m; const a = agencies.find((x) => x.code === code); return a ? (list.find((r) => rkNorm(r.n) === rkNorm(a.name)) || {}).n : null; };
+  // 총관리자: 전사 코드표 전체(625곳)에서 고름 · 본사 담당자: 포털 대리점
+  const opts = (isSuper() && agDir.size ? [...new Map([...agDir].map(([code, name]) => [code, { code, name }]).concat(agencies.map((a) => [a.code, a]))).values()] : agencies.slice())
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }));
+  const rkNameOf = (code) => { const m = rankMap.get(code); if (m) return m; const a = opts.find((x) => x.code === code); return a ? (list.find((r) => rkNorm(r.n) === rkNorm(a.name)) || {}).n : null; };
   const found = (code) => { const nm = rkNameOf(code); return nm ? list.findIndex((r) => r.n === nm) : -1; };
-  if (!st.rkAg || found(st.rkAg) < 0) st.rkAg = (opts.find((a) => found(a.code) >= 0) || opts[0] || {}).code;
-  const ag = agencies.find((x) => x.code === st.rkAg), mi = found(st.rkAg), me = list[mi];
+  if (!st.rkAg || (isSuper() ? !opts.some((a) => a.code === st.rkAg) : found(st.rkAg) < 0)) st.rkAg = (opts.find((a) => found(a.code) >= 0) || opts[0] || {}).code;
+  const ag = opts.find((x) => x.code === st.rkAg), mi = found(st.rkAg), me = list[mi];
   const n = list.length, d = snap.base_date.slice(5).replace('-', '.');
   const medal = (r) => (r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : `${r}위`);
   const mask = '<span class="rk-mask">●●●●● 대리점</span>';
@@ -3994,7 +3996,7 @@ function rankCard(snap) {
   return `<div class="card rk">
     <div class="rk-head"><h3>네이버 커넥트 설치 순위</h3><span class="rk-date">${esc(d)} 기준</span></div>
     <div class="rk-ctl">${modeSeg}${viewSeg}</div>
-    <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">대리점 <select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select></label></div>
+    <div class="rk-ctl"><label class="rk-pick" title="이 대리점에게 보이는 화면으로 미리보기">대리점 ${isSuper() ? `<input data-rkagq list="rkAgAll" value="${esc(st.rkAg + ' ' + (ag?.name || ''))}" placeholder="코드·대리점명 검색 (전체 ${opts.length}곳)" autocomplete="off"><datalist id="rkAgAll">${opts.map((a) => `<option value="${esc(a.code + ' ' + a.name)}">`).join('')}</datalist>` : `<select data-rkag>${opts.map((a) => `<option value="${esc(a.code)}" ${a.code === st.rkAg ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}${found(a.code) < 0 ? ' (자료 없음)' : ''}</option>`).join('')}</select>`}</label></div>
     ${income ? incomeCard(rankPolicy, rankPreviewIncome(snap, me, st.rkAg)) : `    ${me ? `<div class="rk-me"><div class="rk-big">${me.rank}<small>위</small></div><div><div class="rk-who">${esc(ag?.name || me.n)}</div>
       <div class="rk-sub">${mode === 'd' ? esc(d) : rkLbl(mode)} <b>${me.v.toLocaleString()}대</b>${mode === 'd' && !me.v ? ' · 설치 없음' : ` · 상위 ${top}%`} · 전체 ${n.toLocaleString()}곳</div>
       <div class="rk-sub2">누적 ${me.t.toLocaleString()}대 · 이번 달 +${me.m.toLocaleString()}대 · 어제 +${me.d.toLocaleString()}대</div>
@@ -4032,6 +4034,16 @@ function bindRank(root) {
     bindRank(root);   // 바뀐 부분의 버튼 다시 연결 (검색창은 그대로)
   });
   const sel = box.querySelector('[data-rkag]'); if (sel) sel.onchange = () => { st.rkAg = sel.value; redraw(); };
+  const agq = box.querySelector('[data-rkagq]');
+  if (agq) {   // 총관리자 전체 검색: 목록에서 고르거나 코드·이름을 치고 Enter
+    const pick = () => { const v = agq.value.trim(); if (!v) return; const code = v.split(/\s+/)[0];
+      const hit = agDir.has(code) || agencies.some((a) => a.code === code) ? code
+        : ([...agDir].find(([, nm]) => rkNorm(nm).includes(rkNorm(v))) || [])[0];
+      if (hit && hit !== st.rkAg) { st.rkAg = hit; redraw(); } };
+    agq.addEventListener('change', pick);
+    agq.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
+    agq.addEventListener('focus', () => agq.select());
+  }
   box.querySelectorAll('[data-rkmap]').forEach((b) => b.onclick = () => rankMapDialog(redraw));
   box.querySelectorAll('[data-rkpaste]').forEach((b) => b.onclick = () => modal('커넥트 설치 현황 갱신',
     `<p class="hint">매일 받는 <b>[KICC] 밴대리점 설치현황</b> 메일 내용을 처음부터 끝까지 복사해 그대로 붙여넣으세요. '누적설치 전체' 표를 읽어 기준일별로 저장합니다(같은 날짜는 덮어씀).</p>
@@ -4563,7 +4575,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=40d67be'), import('./docfill.js?v=40d67be'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=7e09150'), import('./docfill.js?v=7e09150'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4715,7 +4727,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=40d67be')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=7e09150')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5430,7 +5442,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=40d67be');
+  const V = await import('./viewer.js?v=7e09150');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5572,7 +5584,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=40d67be');
+    const V = await import('./viewer.js?v=7e09150');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
