@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=b05d1ab';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=7dcfb6a';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -3065,6 +3065,45 @@ const nsSumRows = (r) => [
     ? [...(r.ded_n || r.ded ? [['설치수수료·장비값 정산 (Npay 단독)', `${r.ded_n}대`, r.ded]] : []), ...(r.inst_rest ? [['설치수수료 (결합 세트 등)', '장비값은 구매 때 선납', r.inst_rest]] : [])]
     : r.inst_fee || r.inst_units ? [['설치수수료·장비값 정산', `설치 ${r.inst_units}대`, '월말 반영 예정']] : []),
   ...(r.adj ? [['본사 조정', r.adj_note || '', r.adj]] : [])];
+// 원본 양식 정산 파일 + '설치·장비 정산' 시트 (요약 + 그 달 지급차감 장비 목록, 자기 대리점 것만)
+async function nsAddDedSheet(blob, r, code) {
+  const [EJ, dd] = await Promise.all([loadExcelJS(), sb.from('naver_settle_ded').select('rows,pay_date').eq('month', r.month).eq('agency_code', code).maybeSingle()]);
+  if (dd.error) throw dd.error;
+  const wb = new EJ.Workbook(); await wb.xlsx.load(await blob.arrayBuffer());
+  const ws = wb.addWorksheet('설치·장비 정산', { views: [{ state: 'frozen', ySplit: 13 }] });
+  const FONT = { name: '맑은 고딕', size: 10 }, MON = '#,##0;[Red]-#,##0', NAVY = 'FF1F3A5F', LINE = { style: 'thin', color: { argb: 'FFD0D6DE' } };
+  const ml = `${r.month.slice(0, 4)}년 ${Number(r.month.slice(5))}월`, nm = r.name || agencyName(code);
+  const rows = dd.data?.rows || [], pd = dd.data?.pay_date ? String(dd.data.pay_date).slice(2).replace(/-/g, '.') : '';
+  ws.columns = [{ width: 30 }, { width: 14 }, { width: 12 }, { width: 20 }, { width: 14 }, { width: 10 }, { width: 10 }, { width: 14 }, { width: 12 }, { width: 30 }];
+  ws.mergeCells(1, 1, 1, 10); ws.getCell(1, 1).value = `${nm} (${code}) · ${ml} 설치수수료·장비값 정산${pd ? ` (${pd} 정산분)` : ''}`;
+  ws.getCell(1, 1).font = { ...FONT, size: 13, bold: true, color: { argb: NAVY } };
+  ws.mergeCells(2, 1, 2, 10); ws.getCell(2, 1).value = '금액은 공급가액(부가세 별도), 원 · 장비 1대마다 설치수수료에서 장비값을 뺀 실제 지급·차감 금액';
+  ws.getCell(2, 1).font = { ...FONT, color: { argb: 'FF6B7280' } };
+  const sum = [['인센티브·유지보수료 (네이버 지급)', r.pay || 0], [`설치수수료·장비값 정산 (Npay 단독 ${(r.ded_n || 0).toLocaleString('ko-KR')}대)`, r.ded || 0],
+    ...(r.inst_rest ? [['설치수수료 (결합 세트 등)', r.inst_rest]] : []), ...(r.adj ? [[`본사 조정${r.adj_note ? ` (${r.adj_note})` : ''}`, r.adj]] : []),
+    ['최종 (공급가액)', r.final || 0], ['부가세', nsVat(r)], ['최종 (부가세 포함)', nsTot(r)]];
+  sum.forEach(([l, v], i) => {
+    const row = ws.getRow(4 + i); row.getCell(1).value = l; row.getCell(2).value = v;
+    row.getCell(1).font = { ...FONT, bold: /^최종/.test(l) }; row.getCell(2).font = { ...FONT, bold: /^최종/.test(l) }; row.getCell(2).numFmt = MON;
+    [1, 2].forEach((c) => { row.getCell(c).border = { top: LINE, bottom: LINE, left: LINE, right: LINE }; });
+  });
+  const H = ['가맹점명', '사업자번호', '첫 결제일', '장비(하나시스 고유번호)', '금액', '선/후결제', '설치여부', '출고일', '기종', '사유·비고'];
+  const hr = ws.getRow(13);
+  H.forEach((h, i) => { const x = hr.getCell(i + 1); x.value = h; x.font = { ...FONT, bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.alignment = { horizontal: 'center' }; });
+  const bizF = (b) => { const d = String(b || '').replace(/\D/g, ''); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : String(b || ''); };
+  const dF = (d) => (d ? String(d).replace(/-/g, '.') : '');
+  rows.forEach((x, n) => {
+    const row = ws.getRow(14 + n);
+    [x.m, bizF(x.b), dF(x.f), x.d, x.a, x.p ? `${x.p}결제` : '', x.i, dF(x.sd), x.md, x.n].forEach((v, i) => {
+      const c = row.getCell(i + 1); c.value = v ?? ''; c.font = FONT; c.border = { top: LINE, bottom: LINE, left: LINE, right: LINE };
+      if (i === 4) c.numFmt = MON;
+    });
+  });
+  const tr = ws.getRow(14 + rows.length); tr.getCell(1).value = `합계 ${rows.length.toLocaleString('ko-KR')}대`; tr.getCell(5).value = rows.reduce((t, x) => t + (x.a || 0), 0);
+  tr.getCell(1).font = { ...FONT, bold: true }; tr.getCell(5).font = { ...FONT, bold: true }; tr.getCell(5).numFmt = MON;
+  if (rows.length) ws.autoFilter = { from: { row: 13, column: 1 }, to: { row: 13 + rows.length, column: 10 } };
+  return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
 async function nsExport(btn, { r, code, all, merged, kinds }) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = '만드는 중…';
   // 원본 양식 그대로인 대리점별 파일이 있으면 그것을 내려받음 (12/10 사용자 요청 — scripts/naver_split.py로 미리 만들어 둠)
@@ -3072,7 +3111,10 @@ async function nsExport(btn, { r, code, all, merged, kinds }) {
     const url = await signedUrl(`${code}/settle/naver/${r.month}.xlsx`);
     const res = await fetch(url);
     if (res.ok) {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob());
+      let blob = await res.blob();
+      // 지급차감 반영 달: 원본 시트 뒤에 '설치·장비 정산' 시트를 붙임 (12/21 사용자 요청) — 실패하면 원본만
+      if (nsDed(r)) { try { blob = await nsAddDedSheet(blob, r, code); } catch (e) { console.warn('설치·장비 정산 시트 추가 실패', e); } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = `네이버정산_${r.month.replace('-', '.')}_${(r.name || agencyName(code) || code).replace(/[\\/:*?"<>|]/g, '')}.xlsx`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       btn.disabled = false; btn.textContent = t0; return;
@@ -3343,7 +3385,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed, dedCutoff, splitNaverDed, uploadDedSplit }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=b05d1ab')]);
+      const [X, { parseNaverDed, saveNaverDed, dedCutoff, splitNaverDed, uploadDedSplit }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=7dcfb6a')]);
       const buf = await file.arrayBuffer();
       const P = parseNaverDed(X, buf, dedCutoff(file.name, todayStr()));   // 파일 이름 날짜(…_20261224_…)까지는 확정으로 봄
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
@@ -3374,7 +3416,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=b05d1ab')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=7dcfb6a')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4709,7 +4751,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=b05d1ab'), import('./docfill.js?v=b05d1ab'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=7dcfb6a'), import('./docfill.js?v=7dcfb6a'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4861,7 +4903,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=b05d1ab')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=7dcfb6a')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5576,7 +5618,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=b05d1ab');
+  const V = await import('./viewer.js?v=7dcfb6a');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5718,7 +5760,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=b05d1ab');
+    const V = await import('./viewer.js?v=7dcfb6a');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
