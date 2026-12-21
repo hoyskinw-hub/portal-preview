@@ -83,3 +83,72 @@ export async function saveNaverDed(sb, P, { file = '', onStep = () => {} } = {})
   }
   return log;
 }
+
+// 파일 이름의 날짜(…_20261224_…)까지는 '확정'으로 봄 — 지급일 전에 받은 지급차감 파일도 그 지급분은 반영 (12/21 사용자 결정)
+export function dedCutoff(fileName, today) {
+  const m = String(fileName || '').match(/(20\d{2})(\d{2})(\d{2})/);
+  const fd = m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+  return fd > today ? fd : today;
+}
+
+// 대리점별 '지급차감 전체 내역' 엑셀 — 원본 시트·머리글 그대로, 그 대리점 줄만, 파일 안의 모든 지급일(지난·이번·예정) 포함 (12/21 사용자 요청)
+//   · 머리글 위 메모 줄(다른 대리점 이름이 적힌 안내 등)은 뺌
+//   · 오른쪽 확인용 칸(전월 비교·변경전/후 대리점 CODE·상호 등)은 다른 대리점 정보가 섞일 수 있어 '정산분' 칸까지만 둠
+//   반환: Map(code → Uint8Array xlsx)
+export function splitNaverDed(XLSX, data) {
+  const wb = XLSX.read(data, { type: 'array', cellDates: true, cellStyles: true, dense: true });
+  const plan = [];
+  const codesAll = new Set();
+  wb.SheetNames.forEach((sn, si) => {
+    const ws = wb.Sheets[sn];
+    const A = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
+    const hr = A.findIndex((r, i) => i < 10 && (r || []).some((c) => T(c) === '대리점코드'));
+    if (hr < 0) return;
+    const H = A[hr].map(T), ci = H.indexOf('대리점코드');
+    let last = -1;
+    H.forEach((h, i) => { if (/정산분$/.test(h)) last = i; });
+    if (last < 0) { last = 0; while (last + 1 < H.length && H[last + 1]) last++; }
+    const by = new Map();
+    for (let i = hr + 1; i < A.length; i++) {
+      const r = A[i]; if (!r) continue;
+      let c = r[ci]; if (typeof c === 'number' && Number.isInteger(c)) c = String(c); c = T(c);
+      if (!/^\d{1,5}$/.test(c)) continue;
+      if (!by.has(c)) by.set(c, []); by.get(c).push(r.slice(0, last + 1));
+      codesAll.add(c);
+    }
+    const cols = (ws['!cols'] || []).slice(0, last + 1).map((x) => (x && x.wch ? { wch: x.wch } : x && x.width ? { wch: x.width } : { wch: 12 }));
+    const hidden = wb.Workbook?.Sheets?.[si]?.Hidden || 0;
+    plan.push({ sn, head: A[hr].slice(0, last + 1), by, cols, hidden });
+  });
+  const out = new Map();
+  for (const code of [...codesAll].sort((a, b) => a - b)) {
+    const nb = XLSX.utils.book_new(); nb.Workbook = { Sheets: [] };
+    for (const p of plan) {
+      const rows = p.by.get(code) || [];
+      const ws = XLSX.utils.aoa_to_sheet([p.head, ...rows], { cellDates: true, dateNF: 'yyyy-mm-dd' });
+      if (p.cols.length) ws['!cols'] = p.cols;
+      if (rows.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: p.head.length - 1 } }) };
+      XLSX.utils.book_append_sheet(nb, ws, p.sn);
+      nb.Workbook.Sheets.push({ name: p.sn, Hidden: p.hidden });
+    }
+    out.set(code, XLSX.write(nb, { type: 'array', bookType: 'xlsx', compression: true }));
+  }
+  return out;
+}
+
+export const DED_FILE = (code) => `${code}/settle/naver-ded.xlsx`;
+export async function uploadDedSplit(sb, files, { onStep = () => {}, bucket = 'agency-files' } = {}) {
+  const jobs = [...files]; let i = 0, ok = 0; const bad = [];
+  const work = async () => {
+    while (i < jobs.length) {
+      const [code, buf] = jobs[i++];
+      // 저장소에 '고치기' 권한이 없어(덮어쓰기 불가) 지우고 새로 올림
+      await sb.storage.from(bucket).remove([DED_FILE(code)]);
+      const { error } = await sb.storage.from(bucket).upload(DED_FILE(code), new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), { cacheControl: '60', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      if (error) bad.push(`${code}: ${error.message}`); else ok++;
+      if ((ok + bad.length) % 20 === 0) onStep(`대리점별 엑셀 ${ok + bad.length}/${jobs.length}`);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, work));
+  return { ok, bad };
+}

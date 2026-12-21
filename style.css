@@ -942,8 +942,8 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .rk-seg { display: inline-flex; background: #eef1f5; border-radius: 8px; padding: 2px; }
 .rk-seg button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .rk-seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.rk-pick { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
-.rk-pick select { font-size: 12px; padding: 3px 6px; max-width: 150px; height: auto; }
+
+
 .rk-me { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, #fff7e6, #fff); border: 1px solid #f7d58a; border-radius: 12px; padding: 10px 12px; }
 .rk-big { font-size: 30px; font-weight: 800; color: #b45309; line-height: 1; white-space: nowrap; }
 .rk-big small { font-size: 14px; margin-left: 1px; }
@@ -2027,3 +2027,16 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .ci .ci-lines > div.ci-sum { color:#1758ba; font-weight:700; border-bottom:0; border-top:1px solid #c9d6ea; margin-top:2px; }
 .ci .ci-lines small { color:#8b95a1; font-size:12px; margin-left:4px; }
 .ci .ci-note { font-size:11.5px; color:#8b95a1; line-height:1.55; margin:12px 0 0; }
+
+/* 본사 대리점 미리보기 검색 */
+.rk:has(.rk-search) .rk-ctl { flex-wrap:wrap; }
+.rk-search { display:flex; gap:8px; margin:12px 0 8px; }
+.rk-search input { flex:1; min-width:0; width:100%; padding:10px 12px; font-size:16px; border:1px solid #ced8e6; border-radius:9px; }
+.rk-search button, .rk [data-rkchoice] { color:var(--brand); border:0; background:transparent; cursor:pointer; }
+.rk [data-rkchoices] { max-height:260px; overflow:auto; overscroll-behavior:contain; }
+.rk [data-rkchoices] small { display:block; color:var(--muted); padding:6px; }
+.rk [data-rkchoice] { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:44px; padding:10px; border-bottom:1px solid #edf1f6; text-align:left; font-size:14px; }
+.rk [data-rkchoice] span { color:var(--ink); overflow-wrap:anywhere; }
+.rk [data-rkchoice]:hover, .rk [data-rkchoice]:focus-visible { background:var(--brand-soft); }
+.rk [data-rkselected] { margin:10px 0; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.rk [data-rkselected] strong { color:var(--ink); margin-left:5px; }
