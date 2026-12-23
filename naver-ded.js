@@ -1,6 +1,10 @@
 // 'Npay connect 설치수수료 정산 … 지급차감분' 엑셀 → 실적월·대리점별 장비 지급차감 (사이트·일괄 등록 공용)
 //   · 시트마다 '주문번호' 머리글 줄을 찾고, (지급차감 확정, 지급차감 일자) / (지급 확정, 지급 일자) 칸을 읽음
 //   · 일자(26.11.25) → 실적월 = 두 달 전 (2026-09). 오늘보다 뒤인 일자는 '예정'으로 빼 둠
+//   · Npay 시트(장비 1대 = 1줄, 계속 덮어쓰는 표)의 금액 기준 (12/23 사용자 확인 — 실제 발송 정산서 4건과 전부 일치)
+//       지난 지급일 = '26.11.25 정산분' 같은 칸의 금액 (확정·일자 칸은 나중 금액으로 덮어써지므로 쓰면 안 됨)
+//       이번 지급일 = '정산 대상' 표시된 줄의 확정 금액 (일자가 옛 날짜로 남은 소급분 포함 → s: 원래 지급일)
+//       칸이 비어 있는 줄만 확정·일자를 씀. '대리점' 시트 합계와 대조한 결과는 check로 돌려줌
 //   · devs: 이 파일이 관리하는 장비(하나시스 고유번호) — 네이버 설치수수료 대신 차감 금액을 씀
 const T = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const ymd = (v) => {
@@ -21,6 +25,7 @@ export function parseNaverDed(XLSX, data, today = new Date().toISOString().slice
   const devs = new Map();         // dev → agency_code
   const skipped = new Map();      // pay_date → {rows, amt, why}
   const sheets = [];
+  let cur = '';                    // 이번 지급일 ('정산 대상' 줄의 가장 늦은 일자)
   for (const sn of wb.SheetNames) {
     const A = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: null, raw: true });
     const hr = A.findIndex((r, i) => i < 10 && (r || []).some((c) => T(c) === '주문번호'));
@@ -32,24 +37,45 @@ export function parseNaverDed(XLSX, data, today = new Date().toISOString().slice
       f: col('첫결제일'), note: H.findIndex((h) => /사유/.test(h)) };
     const isMain = H.includes('지급차감 확정(VAT별도)') && H.includes('지급차감 일자');
     let used = 0;
+    const SC = H.map((h, i) => [(h.match(/^(\d{2}\.\d{2}\.\d{2}) 정산분$/) || [])[1], i]).filter((x) => x[0]).map(([h, i]) => [ymd(h), i]).filter(([d]) => d <= today);
+    const tc = isMain && SC.length ? H.indexOf('정산 대상') : -1, [ma, md] = pairs[0] || [];
+    const lastCol = SC.reduce((m, [d]) => (d > m ? d : m), '');
+    if (tc >= 0) for (let i = hr + 1; i < A.length; i++) { const r = A[i], d = r && T(r[tc]) && num(r[ma]) != null ? ymd(r[md]) : ''; if (d > lastCol && d <= today && d > cur) cur = d; }
+    const add = (r, code, dev, pd, a, x = {}) => {
+      const month = minus2(pd);
+      if (!out.has(month)) out.set(month, { month, pay_date: pd, agencies: new Map() });
+      const M = out.get(month);
+      if (!M.agencies.has(code)) M.agencies.set(code, { code, name: T(r[C.name]), team: T(r[C.team]), mgr: T(r[C.mgr]), rows: [] });
+      M.agencies.get(code).rows.push({ m: T(r[C.m]), b: T(r[C.b]), f: ymd(r[C.f]), d: dev, a, p: T(r[C.pre]).replace('결제', ''), i: T(r[C.inst]), n: C.note >= 0 ? T(r[C.note]) : '', sd: ymd(r[C.ship]), md: T(r[C.model]), ...x });
+      used++;
+    };
+    const won = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toLocaleString('ko-KR')}원`, dot = (d) => d.slice(2).replace(/-/g, '.');
     for (let i = hr + 1; i < A.length; i++) {
       const r = A[i]; if (!r || !T(r[0])) continue;
       const code = T(r[C.code]); if (!code) continue;
       const dev = T(r[C.hana]) || T(r[C.kicc]);
       if (isMain && dev) devs.set(dev, code);
+      if (tc >= 0) {
+        const a = num(r[ma]), pd = ymd(r[md]), hit = !!T(r[tc]) && a != null && cur && pd <= cur;
+        const past = SC.filter(([, c]) => num(r[c]) != null);
+        for (const [d, c] of past) {
+          const v = num(r[c]), same = pd === d && v === a && !hit;
+          // 그 뒤에 금액이 바뀐 줄: 지금 적힌 사유·설치여부는 나중 상태라 그때 기준으로 적음
+          const full = v <= -285000, later = a != null && pd && (pd > d || hit) ? `이후 ${dot(hit ? cur : pd)} 정산에서 ${won(a)}` : '';
+          add(r, code, dev, d, v, same ? {} : { n: [full ? '장비값 전액 차감' : '', later].filter(Boolean).join(' · '), ...(full ? { i: '', f: '' } : {}) });
+        }
+        if (hit) add(r, code, dev, cur, a, pd < cur ? { s: pd } : {});
+        else if (a != null && pd > today) { const s = skipped.get(pd) || { rows: 0, amt: 0, why: '예정(지급 전)' }; s.rows++; s.amt += a; skipped.set(pd, s); }
+        else if (a != null && pd && !past.some(([d]) => d >= pd)) add(r, code, dev, pd, a);
+        continue;
+      }
       for (const [ai, di] of pairs) {
         const a = num(r[ai]), pd = ymd(r[di]);
         if (a == null) continue;
         if (dev) devs.set(dev, code);
         if (!pd) continue;
         if (pd > today) { const s = skipped.get(pd) || { rows: 0, amt: 0, why: '예정(지급 전)' }; s.rows++; s.amt += a; skipped.set(pd, s); continue; }
-        const month = minus2(pd);
-        if (!out.has(month)) out.set(month, { month, pay_date: pd, agencies: new Map() });
-        const M = out.get(month);
-        if (!M.agencies.has(code)) M.agencies.set(code, { code, name: T(r[C.name]), team: T(r[C.team]), mgr: T(r[C.mgr]), rows: [] });
-        const fp = ymd(r[C.f]);
-        M.agencies.get(code).rows.push({ m: T(r[C.m]), b: T(r[C.b]), f: fp, d: dev, a, p: T(r[C.pre]).replace('결제', ''), i: T(r[C.inst]), n: C.note >= 0 ? T(r[C.note]) : '', sd: ymd(r[C.ship]), md: T(r[C.model]) });
-        used++;
+        add(r, code, dev, pd, a);
       }
     }
     sheets.push({ name: sn, rows: used });
@@ -58,7 +84,18 @@ export function parseNaverDed(XLSX, data, today = new Date().toISOString().slice
     const ags = [...M.agencies.values()];
     return { ...M, agencies: ags, rows: ags.reduce((s, a) => s + a.rows.length, 0), amt: ags.reduce((s, a) => s + a.rows.reduce((t, x) => t + x.a, 0), 0) };
   });
-  return { months, devs, skipped: [...skipped].map(([pay_date, s]) => ({ pay_date, ...s })).sort((a, b) => a.pay_date.localeCompare(b.pay_date)), sheets };
+  // 검산: '대리점' 시트(이번 지급일 대리점별 공급가액)와 장비별 합계 비교
+  let check = null;
+  for (const sn of wb.SheetNames) {
+    const A = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: null, raw: true });
+    const H = (A[0] || []).map(T), c = H.indexOf('대리점코드'), v = H.indexOf('공급가액'); if (c < 0 || v < 0 || !cur) continue;
+    const S = new Map(A.slice(1).filter((r) => r && /^\d{1,5}$/.test(T(r[c])) && num(r[v]) != null).map((r) => [T(r[c]), { name: T(r[H.indexOf('대리점명')]), a: num(r[v]) }]));
+    const M = out.get(minus2(cur)), sum = new Map([...(M?.agencies.values() || [])].map((x) => [x.code, { name: x.name, a: x.rows.reduce((t, y) => t + y.a, 0) }]));
+    const codes = [...new Set([...S.keys(), ...sum.keys()])];
+    check = { pay_date: cur, n: codes.length, diffs: codes.filter((k) => (S.get(k)?.a || 0) !== (sum.get(k)?.a || 0)).map((k) => ({ code: k, name: (S.get(k) || sum.get(k)).name, sheet: S.get(k)?.a || 0, sum: sum.get(k)?.a || 0 })) };
+    break;
+  }
+  return { months, check, devs, skipped: [...skipped].map(([pay_date, s]) => ({ pay_date, ...s })).sort((a, b) => a.pay_date.localeCompare(b.pay_date)), sheets };
 }
 
 // 저장: 장비 목록 교체 → 달마다 차감 교체 → naver_ded_finish(달) 재계산. 네이버 정산이 없는 달은 건너뜀
