@@ -92,46 +92,112 @@ export function dedCutoff(fileName, today) {
 }
 
 // 대리점별 '지급차감 전체 내역' 엑셀 — 원본 시트·머리글 그대로, 그 대리점 줄만, 파일 안의 모든 지급일(지난·이번·예정) 포함 (12/21 사용자 요청)
-//   · 머리글 위 메모 줄(다른 대리점 이름이 적힌 안내 등)은 뺌
+//   · 원본 서식 그대로(글꼴·색·테두리·열 너비·숨긴 열·틀 고정·확대 비율·탭 색): 원본 xlsx의 서식 파일을 통째로 쓰고 줄만 골라냄 (12/23 사용자 요청)
+//   · 머리글 위 줄은 서식만 두고 글자는 비움(다른 대리점 이름이 적힌 안내 등)
 //   · 오른쪽 확인용 칸(전월 비교·변경전/후 대리점 CODE·상호 등)은 다른 대리점 정보가 섞일 수 있어 '정산분' 칸까지만 둠
+//   · 원본에 걸린 필터로 숨은 줄은 모두 보이게, 수식은 값으로, 셀 메모는 뺌(다른 대리점 가맹점명이 있음)
 //   반환: Map(code → Uint8Array xlsx)
+const colNo = (s) => { let n = 0; for (const c of s) n = n * 26 + c.charCodeAt(0) - 64; return n; };
+const colNm = (n) => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+const unx = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const attr = (s, k) => (s.match(new RegExp(`(?:^|\\s)${k}="([^"]*)"`)) || [])[1];
 export function splitNaverDed(XLSX, data) {
-  const wb = XLSX.read(data, { type: 'array', cellDates: true, cellStyles: true, dense: true });
-  const plan = [];
-  const codesAll = new Set();
-  wb.SheetNames.forEach((sn, si) => {
-    const ws = wb.Sheets[sn];
-    const A = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
-    const hr = A.findIndex((r, i) => i < 10 && (r || []).some((c) => T(c) === '대리점코드'));
-    if (hr < 0) return;
-    const H = A[hr].map(T), ci = H.indexOf('대리점코드');
-    let last = -1;
-    H.forEach((h, i) => { if (/정산분$/.test(h)) last = i; });
-    if (last < 0) { last = 0; while (last + 1 < H.length && H[last + 1]) last++; }
-    const by = new Map();
-    for (let i = hr + 1; i < A.length; i++) {
-      const r = A[i]; if (!r) continue;
-      let c = r[ci]; if (typeof c === 'number' && Number.isInteger(c)) c = String(c); c = T(c);
+  const CFB = XLSX.CFB, zip = CFB.read(new Uint8Array(data), { type: 'array' });
+  const files = new Map(zip.FullPaths.map((p, i) => [p.replace(/^Root Entry\//, '').replace(/^\//, ''), zip.FileIndex[i]]));
+  const text = (p) => { const f = files.get(p); return f ? new TextDecoder().decode(f.content instanceof Uint8Array ? f.content : new Uint8Array(f.content)) : null; };
+  const SI = text('xl/sharedStrings.xml').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || [];
+  const siText = (i) => T(unx((SI[i] || '').replace(/<rPh[\s\S]*?<\/rPh>/g, '').replace(/<[^>]*>/g, '')));
+  const rels = {}; for (const m of text('xl/_rels/workbook.xml.rels').match(/<Relationship [^>]*>/g)) rels[attr(m, 'Id')] = attr(m, 'Target').replace(/^\/xl\//, '');
+  const cellsOf = (row) => row.match(/<c [^>]*\/>|<c [^>]*>[\s\S]*?<\/c>/g) || [];
+  const refCol = (c) => colNo(attr(c, 'r').replace(/\d+/g, ''));
+  const valOf = (c) => { const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1]; return v == null ? '' : attr(c.slice(0, c.indexOf('>')), 't') === 's' ? siText(+v) : T(unx(v)); };
+  const plan = [], codesAll = new Set();
+  for (const m of text('xl/workbook.xml').match(/<sheet [^>]*>/g)) {
+    const xml = text('xl/' + rels[attr(m, 'r:id')]);
+    const s0 = xml.indexOf('<sheetData>') + 11, s1 = xml.indexOf('</sheetData>');
+    if (s0 < 11 || s1 < 0) continue;
+    const top = []; let H = null, ci = 0, last = 0, total = null; const by = new Map();
+    for (let p = xml.indexOf('<row ', s0), n = 0; p >= 0 && p < s1; n++) {
+      const gt = xml.indexOf('>', p), self = xml[gt - 1] === '/', end = self ? gt + 1 : xml.indexOf('</row>', gt) + 6;
+      const row = xml.slice(p, end); p = xml.indexOf('<row ', end);
+      if (!H) {
+        top.push(row); if (n > 10) break;
+        const cs = cellsOf(row), names = cs.map(valOf), k = names.indexOf('대리점코드');
+        if (k < 0) continue;
+        H = names; ci = refCol(cs[k]);
+        names.forEach((h, i) => { if (/정산분$/.test(h)) last = refCol(cs[i]); });
+        if (!last) { let i = 0; while (i + 1 < names.length && names[i + 1]) i++; last = refCol(cs[i]); }
+        continue;
+      }
+      const r = attr(row.slice(0, row.indexOf('>')), 'r'), a = row.indexOf(`<c r="${colNm(ci)}${r}"`); if (a < 0) continue;
+      const g = row.indexOf('>', a), c = row[g - 1] === '/' ? '' : valOf(row.slice(a, row.indexOf('</c>', g) + 4));
+      if (c === '합계') { total = row; continue; }
       if (!/^\d{1,5}$/.test(c)) continue;
-      if (!by.has(c)) by.set(c, []); by.get(c).push(r.slice(0, last + 1));
-      codesAll.add(c);
+      if (!by.has(c)) by.set(c, []); by.get(c).push(row); codesAll.add(c);
     }
-    const cols = (ws['!cols'] || []).slice(0, last + 1).map((x) => (x && x.wch ? { wch: x.wch } : x && x.width ? { wch: x.width } : { wch: 12 }));
-    const hidden = wb.Workbook?.Sheets?.[si]?.Hidden || 0;
-    plan.push({ sn, head: A[hr].slice(0, last + 1), by, cols, hidden });
-  });
+    if (!H) continue;
+    const head = xml.slice(0, s0), tail = xml.slice(s1);
+    plan.push({ name: attr(m, 'name'), state: attr(m, 'state'), head, tail, top, hr: +attr(top[top.length - 1], 'r'), last, by, total });
+  }
+  const DOC = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', enc = new TextEncoder();
+  const styles = files.get('xl/styles.xml').content, theme = files.get('xl/theme/theme1.xml')?.content;
   const out = new Map();
   for (const code of [...codesAll].sort((a, b) => a - b)) {
-    const nb = XLSX.utils.book_new(); nb.Workbook = { Sheets: [] };
-    for (const p of plan) {
-      const rows = p.by.get(code) || [];
-      const ws = XLSX.utils.aoa_to_sheet([p.head, ...rows], { cellDates: true, dateNF: 'yyyy-mm-dd' });
-      if (p.cols.length) ws['!cols'] = p.cols;
-      if (rows.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: p.head.length - 1 } }) };
-      XLSX.utils.book_append_sheet(nb, ws, p.sn);
-      nb.Workbook.Sheets.push({ name: p.sn, Hidden: p.hidden });
-    }
-    out.set(code, XLSX.write(nb, { type: 'array', bookType: 'xlsx', compression: true }));
+    const sst = [], sIdx = new Map();
+    const strNo = (i) => { if (!sIdx.has(i)) { sIdx.set(i, sst.length); sst.push(SI[i]); } return sIdx.get(i); };
+    // 줄 하나를 새 줄 번호로 옮김: 정산분 칸까지만, 수식은 값만, 글자는 새 글자표 번호로
+    const mv = (row, no, p, { blank = false, sum = null } = {}) => {
+      const gt = row.indexOf('>'), at = row.slice(4, row[gt - 1] === '/' ? gt - 1 : gt).replace(/\s(r|spans|hidden|collapsed)="[^"]*"/g, '');
+      const cs = cellsOf(row).map((c) => {
+        const n = refCol(c); if (n > p.last) return '';
+        const h = c.slice(0, c.indexOf('>')), s = attr(h, 's'), t = attr(h, 't'), v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+        const o = `<c r="${colNm(n)}${no}"${s ? ` s="${s}"` : ''}`;
+        if (blank || v == null) return o + '/>';
+        if (sum && t !== 's') return `${o}><f>SUM(${colNm(n)}${sum[0]}:${colNm(n)}${sum[1]})</f><v>${sum[2](n)}</v></c>`;
+        return t === 's' ? `${o} t="s"><v>${strNo(+v)}</v></c>` : `${o}${t ? ` t="${t}"` : ''}><v>${v}</v></c>`;
+      });
+      return `<row r="${no}"${at}>${cs.join('')}</row>`;
+    };
+    const parts = [['xl/styles.xml', styles]]; if (theme) parts.push(['xl/theme/theme1.xml', theme]);
+    const names = [];
+    plan.forEach((p, k) => {
+      const rows = p.by.get(code) || [], f0 = p.hr + 1, end = p.hr + rows.length, L = colNm(p.last);
+      const body = p.top.map((r) => { const no = +attr(r, 'r'); return mv(r, no, p, { blank: no < p.hr }); });
+      rows.forEach((r, i) => body.push(mv(r, f0 + i, p)));
+      let merge = '';
+      if (p.total && rows.length) {
+        const val = (n) => rows.reduce((t, r) => t + (Number(valOf(cellsOf(r).find((c) => refCol(c) === n) || '<c >')) || 0), 0);
+        body.push(mv(p.total, end + 1, p, { sum: [f0, end, val] }));
+        const old = attr(p.total, 'r'), mg = (p.tail.match(/<mergeCell ref="[^"]*"\/>/g) || []).map((x) => attr(x, 'ref')).filter((x) => x.split(':').every((y) => y.replace(/\D/g, '') === old));
+        if (mg.length) merge = `<mergeCells count="${mg.length}">${mg.map((x) => `<mergeCell ref="${x.replace(/\d+/g, end + 1)}"/>`).join('')}</mergeCells>`;
+      }
+      const head = p.head.replace(/<sheetPr[^>]*?filterMode="1"[^>]*?>/, (x) => x.replace(/ filterMode="1"/, ''))
+        .replace(/<dimension [^>]*>/, `<dimension ref="A1:${L}${Math.max(end, p.hr) + (merge ? 1 : 0)}"/>`)
+        .replace(/ tabSelected="1"/, '').replace(/<sheetView /, k === 0 ? '<sheetView tabSelected="1" ' : '<sheetView ')
+        .replace(/topLeftCell="[^"]*"/g, `topLeftCell="A${f0}"`).replace(/<selection [^>]*>/g, '')
+        .replace(/<col [^>]*>/g, (x) => { const a = +attr(x, 'min'), b = +attr(x, 'max'); return a > p.last + 2 ? '' : x.replace(/max="\d+"/, `max="${Math.min(b, p.last + 2)}"`); });
+      const seen = new Set();
+      const cf = rows.length ? (p.tail.match(/<conditionalFormatting [\s\S]*?<\/conditionalFormatting>/g) || []).map((x) => {
+        const cols = [...new Set(attr(x.slice(0, x.indexOf('>')), 'sqref').split(' ').map((r) => r.replace(/[\d$]/g, '')))].filter((c) => !seen.has(c) && c.split(':').every((y) => colNo(y) <= p.last));
+        cols.forEach((c) => seen.add(c));
+        return cols.length && !/<formula>/.test(x) ? x.replace(/sqref="[^"]*"/, `sqref="${cols.map((c) => { const [a, b = a] = c.split(':'); return `${a}${f0}:${b}${end}`; }).join(' ')}"`) : '';
+      }).join('') : '';
+      const hasF = /<autoFilter/.test(p.tail) && rows.length;
+      const margins = (p.tail.match(/<pageMargins [^>]*>/) || [''])[0];
+      parts.push([`xl/worksheets/sheet${k + 1}.xml`, `${head}${body.join('')}</sheetData>${hasF ? `<autoFilter ref="A${p.hr}:${L}${end}"/>` : ''}${merge}${cf}${margins}</worksheet>`]);
+      names.push({ ...p, ref: hasF ? `$A$${p.hr}:$${L}$${end}` : '' });
+    });
+    parts.push(['xl/sharedStrings.xml', `${DOC}<sst xmlns="${NS}spreadsheetml/2006/main" uniqueCount="${sst.length}">${sst.join('')}</sst>`]);
+    const q = (s) => `'${s.replace(/'/g, "''")}'`, dn = names.map((n, i) => (n.ref ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${q(n.name)}!${n.ref}</definedName>` : '')).join('');
+    parts.push(['xl/workbook.xml', `${DOC}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${NS}officeDocument/2006/relationships"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="29040" windowHeight="15720"/></bookViews><sheets>${names.map((n, i) => `<sheet name="${n.name}" sheetId="${i + 1}"${n.state ? ` state="${n.state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${dn ? `<definedNames>${dn}</definedNames>` : ''}</workbook>`]);
+    const R = `${NS}officeDocument/2006/relationships`, extra = [['styles', 'styles.xml'], ['sharedStrings', 'sharedStrings.xml'], ...(theme ? [['theme', 'theme/theme1.xml']] : [])];
+    parts.push(['xl/_rels/workbook.xml.rels', `${DOC}<Relationships xmlns="${NS}package/2006/relationships">${names.map((n, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}${extra.map(([t, f], i) => `<Relationship Id="rId${names.length + i + 1}" Type="${R}/${t}" Target="${f}"/>`).join('')}</Relationships>`]);
+    parts.push(['_rels/.rels', `${DOC}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
+    const CT = 'application/vnd.openxmlformats-officedocument.';
+    parts.unshift(['[Content_Types].xml', `${DOC}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}spreadsheetml.sheet.main+xml"/>${names.map((n, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${CT}spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="${CT}spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="${CT}spreadsheetml.sharedStrings+xml"/>${theme ? `<Override PartName="/xl/theme/theme1.xml" ContentType="${CT}theme+xml"/>` : ''}</Types>`]);
+    const z = CFB.utils.cfb_new({ root: 'R' }); z.FileIndex.splice(1); z.FullPaths.splice(1);
+    for (const [p, c] of parts) CFB.utils.cfb_add(z, '/' + p, typeof c === 'string' ? enc.encode(c) : c);
+    out.set(code, new Uint8Array(CFB.write(z, { type: 'array', fileType: 'zip', compression: true })));
   }
   return out;
 }
