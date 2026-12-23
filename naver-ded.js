@@ -105,7 +105,7 @@ export function splitNaverDed(XLSX, data) {
   const CFB = XLSX.CFB, zip = CFB.read(new Uint8Array(data), { type: 'array' });
   const files = new Map(zip.FullPaths.map((p, i) => [p.replace(/^Root Entry\//, '').replace(/^\//, ''), zip.FileIndex[i]]));
   const text = (p) => { const f = files.get(p); return f ? new TextDecoder().decode(f.content instanceof Uint8Array ? f.content : new Uint8Array(f.content)) : null; };
-  const SI = text('xl/sharedStrings.xml').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || [];
+  const SI = (text('xl/sharedStrings.xml') || '').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || [];
   const siText = (i) => T(unx((SI[i] || '').replace(/<rPh[\s\S]*?<\/rPh>/g, '').replace(/<[^>]*>/g, '')));
   const rels = {}; for (const m of text('xl/_rels/workbook.xml.rels').match(/<Relationship [^>]*>/g)) rels[attr(m, 'Id')] = attr(m, 'Target').replace(/^\/xl\//, '');
   const cellsOf = (row) => row.match(/<c [^>]*\/>|<c [^>]*>[\s\S]*?<\/c>/g) || [];
