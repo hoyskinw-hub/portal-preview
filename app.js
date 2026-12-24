@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';   // 외부 CDN 대신 사이트에 둔 사본 (보안: 공급망)
 import { marked } from './vendor/marked.js';
 import DOMPurify from './vendor/purify.js';
-import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=3cc78bd';
+import { renderWorkbook, renderPdfThumb, loadPdfBytes, pdfTextItems } from './viewer.js?v=a744490';
 
 const cfg = window.PORTAL_CONFIG || {};
 
@@ -394,8 +394,8 @@ function renderAuth(mode) {
 // ---------------- 본사 직원 초대 (총관리자) ----------------
 // Edge Function 'invite'가 계정을 본사 담당자로 만들고 초대 링크를 돌려줌 → 네이버웍스 메일·메신저로 전달
 function inviteHq() {
-  modal('본사 직원 초대', `<p class="hint">회사 메일로 <b>초대 메일을 바로 보냅니다.</b> 받은 사람은 메일의 버튼을 눌러 <b>비밀번호만 정하면</b> 바로 본사 담당자로 사용합니다. 담당 대리점은 [담당자 매핑]에서 지정하세요.</p>
-    <label class="field"><span><em class="rq req">필수</em>이름</span><input name="name" required maxlength="30" autocomplete="off" placeholder="홍길동"></label>
+  modal('본사 직원 초대', `<p class="hint">회사 메일로 <b>초대 메일을 바로 보냅니다.</b> 받은 사람은 메일의 버튼을 눌러 <b>비밀번호만 정하면</b> 바로 본사 담당자로 사용합니다. 담당 대리점은 <b>담당자 매핑표의 이름과 같으면 자동으로 연결</b>되니, 매핑표와 똑같은 이름으로 적어 주세요.</p>
+    <label class="field"><span><em class="rq req">필수</em>이름</span><input type="text" name="name" required maxlength="30" autocomplete="off" placeholder="홍길동"></label>
     <label class="field"><span><em class="rq req">필수</em>회사 메일</span><input name="email" type="email" required autocomplete="off" placeholder="name@kicc.co.kr" pattern="[^@\\s]+@kicc\\.co\\.kr"></label>
     <label class="field"><span><em class="rq opt">선택</em>연락처</span><input name="phone" type="tel" autocomplete="off"></label>
     <p class="muted small">메일을 못 받았거나 링크가 만료됐다면 같은 메일로 다시 초대하면 새 메일이 갑니다.</p>`, async (v) => {
@@ -1567,6 +1567,14 @@ async function viewUsers(main) {
   const rejected = users.filter((u) => u.status === 'rejected');
   const roleSel = (r) => `<select class="rl"><option value="staff" ${r !== 'owner' && r !== 'manager' ? 'selected' : ''}>직원</option><option value="owner" ${r === 'owner' ? 'selected' : ''}>대표자</option>${isSuper() ? `<option value="prospect" ${r === 'prospect' ? 'selected' : ''}>신규 대리점</option><option value="manager" ${r === 'manager' ? 'selected' : ''}>본사 담당자</option>` : ''}</select>`;
   const managers = users.filter((u) => u.role === 'manager' && u.status === 'approved');
+  // 담당 대리점 수 = 담당자 매핑표에서 이름이 같은 곳(가입하면 자동 연결) · 그중 파트너센터에 등록된 곳
+  const [hm, hl] = isSuper() ? await Promise.all([sb.from('hq_agency_map').select('agency_code,mgr_name,team').limit(2000), sb.from('hq_leads').select('name,team')]) : [{}, {}];
+  const nsp = (x) => String(x || '').replace(/\s/g, '');
+  const hqCount = (u) => {
+    const reg = agencies.filter((a) => a.manager_id === u.id).length, mine = (hm.data || []).filter((x) => nsp(x.mgr_name) === nsp(u.contact_name)).length;
+    const lead = (hl.data || []).find((x) => nsp(x.name) === nsp(u.contact_name)), team = lead ? (hm.data || []).filter((x) => nsp(x.team) === nsp(lead.team)).length : 0;
+    return `${lead ? `${esc(lead.team)} 팀장 · 팀 전체 <b>${team}</b>곳` : `담당 대리점 <b>${Math.max(mine, reg)}</b>곳`}${mine || lead ? '' : reg ? '' : ' <small class="muted">— 담당자 매핑표에 같은 이름이 없음</small>'}${lead ? '' : `<div class="muted small">파트너센터 등록 ${reg}곳</div>`}`;
+  };
   const prospects = users.filter((u) => u.role === 'prospect' && u.status === 'approved');
   const who = (u) => `<b>${esc(u.contact_name || '-')}</b> <button type="button" class="link ename" data-ename="${u.id}" title="이름·연락처 수정">수정</button><div style="color:var(--muted);font-size:12.5px">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}${u.requested_role === 'prospect' ? ` · 영업담당 <b>${esc(u.sales_rep || '미입력')}</b>` : ''}</div>`;
   main.innerHTML = `
@@ -1587,7 +1595,7 @@ async function viewUsers(main) {
     <div class="card"><table class="tbl"><tbody>${prospects.map((u) => `<tr><td>${who(u)}</td><td>${esc(u.requested_name || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${isSuper() ? `<div class="sec-row"><h3 class="section-title">본사 담당자 (${managers.length})</h3><button type="button" class="btn small primary" id="hqInvite">＋ 본사 직원 초대</button></div>
     <div class="card"><table class="tbl"><tbody>${managers.length ? managers.map((u) => `<tr data-u="${u.id}"><td>${who(u)}</td>
-      <td>담당 대리점 <b>${agencies.filter((a) => a.manager_id === u.id).length}</b>곳</td>
+      <td>${hqCount(u)}</td>
       <td style="text-align:right"><button class="btn small danger" data-act="unmgr">담당자 해제</button></td></tr>`).join('')
       : '<tr><td><div class="empty small">본사 담당자가 없습니다. [＋ 본사 직원 초대]로 초대하세요.</div></td></tr>'}</tbody></table></div>` : ''}
     ${rejected.length ? `<h3 class="section-title">거절·중지 (${rejected.length})</h3><div class="card"><table class="tbl"><tbody>
@@ -1626,7 +1634,7 @@ async function viewUsers(main) {
     }
     const { error } = await sb.from('profiles').update(patch).eq('id', id);
     if (error) return fail(error);
-    toast(patch.role === 'prospect' ? '신규 대리점으로 승인했습니다. 개설 서류를 작성할 수 있습니다.' : patch.role === 'manager' ? '본사 담당자로 지정했습니다. [대리점 관리]에서 담당 대리점을 배정하세요.'
+    toast(patch.role === 'prospect' ? '신규 대리점으로 승인했습니다. 개설 서류를 작성할 수 있습니다.' : patch.role === 'manager' ? '본사 담당자로 지정했습니다. 담당자 매핑표에 같은 이름이 있으면 대리점이 자동으로 연결됩니다.'
       : act === 'reject' || act === 'unmgr' ? '처리했습니다.' : `${agencyName(code)} ${ROLE_LABEL[patch.agency_role]}(으)로 저장했습니다.`); render();
   });
 }
@@ -3396,7 +3404,7 @@ async function naverAdminView(el) {
   const takeDed = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">지급차감 엑셀 읽는 중… (20MB 파일은 30초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverDed, saveNaverDed, dedCutoff, splitNaverDed, uploadDedSplit }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=3cc78bd')]);
+      const [X, { parseNaverDed, saveNaverDed, dedCutoff, splitNaverDed, uploadDedSplit }] = await Promise.all([loadXLSX(), import('./naver-ded.js?v=a744490')]);
       const buf = await file.arrayBuffer();
       const P = parseNaverDed(X, buf, dedCutoff(file.name, todayStr()));   // 파일 이름 날짜(…_20261224_…)까지는 확정으로 봄
       const has = new Set(months.map((m) => m.month)), dF = (d) => d.slice(2).replace(/-/g, '.');
@@ -3429,7 +3437,7 @@ async function naverAdminView(el) {
   const take = async (file) => {
     const pv = el.querySelector('#nsPrev'); pv.innerHTML = '<p class="muted">엑셀 읽는 중… (큰 파일은 10초 정도 걸립니다)</p>';
     try {
-      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=3cc78bd')]);
+      const [X, { parseNaverSettle }] = await Promise.all([loadXLSX(), import('./naver-settle.js?v=a744490')]);
       const P = parseNaverSettle(X, await file.arrayBuffer()), A = Object.values(P.agencies);
       const S = (k) => A.reduce((a, x) => a + (x[k] || 0), 0), old = months.find((m) => m.month === P.month);
       pv.innerHTML = `<div class="ns-pv"><b>${P.month}</b> (${esc(P.period)}) · 대리점 ${A.length}곳 · 가맹점 상세 ${nW(P.detail.length)}건
@@ -4764,7 +4772,7 @@ let pdfLibs = null;
 async function pdfKit() {
   if (!pdfLibs) {
     const [pl, fk, pf, df, font] = await Promise.all([import('./vendor/pdf-lib.js'), import('./vendor/fontkit.js'),
-      import('./pdffill.js?v=3cc78bd'), import('./docfill.js?v=3cc78bd'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
+      import('./pdffill.js?v=a744490'), import('./docfill.js?v=a744490'), fetch('fonts/kr.ttf').then((r) => r.arrayBuffer())]);
     pdfLibs = { lib: { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default }, ...pf, docData: df.docData, font };
   }
   return pdfLibs;
@@ -4916,7 +4924,7 @@ function guideThenDownload(info, app, which) {
   const root = document.querySelector('#ag');
   (async () => {
     try {
-      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=3cc78bd')]);
+      const [S, bytes, V] = await Promise.all([guideSlides(info, app), buildPdfBytes('all', info, app), import('./viewer.js?v=a744490')]);
       const doc = await V.loadPdfBytes(bytes);
       const seal = info.corp_type === '법인' ? '법인인감' : '대표자 인감';
       root.innerHTML = `<div class="ag-key"><span><b>${seal}</b> 인감증명서와 같은 도장</span><span><b>계인</b> 2부 첫 장을 맞댄 경계에 반씩</span><span><b>간인</b> 쪽과 쪽 경계에 반씩</span></div>
@@ -5631,7 +5639,7 @@ function ctFindSignSpots(pages, agName) {
 
 // PDF 쪽들을 그리고(날인 위치 표시) 클릭 처리
 async function ctRenderPages(box, bytes, marks, { onPageClick, onMarkClick, sealUrl } = {}) {
-  const V = await import('./viewer.js?v=3cc78bd');
+  const V = await import('./viewer.js?v=a744490');
   const doc = await V.loadPdfBytes(bytes.slice());
   box.innerHTML = '';
   const width = Math.min(760, box.clientWidth || 760);
@@ -5773,7 +5781,7 @@ async function ctEditView(main) {
   };
   const findSign = async (auto) => {
     if (!bytes) return toast('계약서 PDF를 먼저 선택하세요.', true);
-    const V = await import('./viewer.js?v=3cc78bd');
+    const V = await import('./viewer.js?v=a744490');
     const code = c?.agency_code || f.querySelector('[name=agency_code]')?.value;
     const r = ctFindSignSpots(await V.pdfTextItems(await V.loadPdfBytes(bytes.slice())), code ? agencyName(code) : '');
     if (!r.mine.length) return toast(auto ? '서명란 “(인)”을 자동으로 찾지 못했습니다. 문서에서 도장 자리를 직접 눌러 주세요.' : '서명란 “(인)”을 찾지 못했습니다. 문서에서 직접 눌러 지정해 주세요.', true);
