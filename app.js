@@ -655,6 +655,10 @@ async function render() {
     .map(([g, ic, ks]) => [g, ic, ks.map((k) => HQ_TABS.find((t) => t[0] === k)).filter(Boolean)]).filter(([, , items]) => items.length);
   const curGroup = HQ_GROUPS.find(([, , items]) => items.some(([k]) => k === st.tab));
   const hqItem = ([k, l, ic, c]) => `<button class="hq-item ${st.tab === k ? 'on' : ''}" data-tab="${k}"><span class="hq-ic">${ic}</span>${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`;
+  // 두 홈 화면 앱의 이름이 같아 미리보기에서도 운영 등록 화면을 명시적으로 안내한다.
+  const epShortcut = isSuper() && me.status === 'approved'
+    ? `<a class="ep-shortcut" href="https://kiccpartner.ssokpos.com/?go=easypos&amp;entry=admin-menu">
+        <strong>이지포스 상품등록</strong><span>운영 화면 열기</span><b aria-hidden="true">›</b></a>` : '';
   const hqSum = HQ_TABS.reduce((a, t) => a + (t[3] || 0), 0);
   const tabs = isProspect() ? [['onboard', '대리점 개설 신청']] : isAdmin()
     ? [['home', '홈'], ['notices', '공지사항'], ['library', '자료실'], ['faq', 'FAQ']]
@@ -672,7 +676,7 @@ async function render() {
     <nav class="tabs">${tabs.map(([k, l, c]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
       ${!isAdmin() ? '<button type="button" class="tab site-btn" data-sites>사이트 바로가기</button>' : ''}
       ${isAdmin() ? `<button class="tab hq-btn ${inHq ? 'on' : ''}" id="hqBtn" aria-expanded="${st.hqOpen ? 'true' : 'false'}"><span class="hq-word">본사 </span>관리${hqSum ? `<span class="cnt">${hqSum}</span>` : ''}<span class="hq-caret">▾</span></button>` : ''}</nav>
-    ${isAdmin() ? `<div class="hq-panel" id="hqSub" ${st.hqOpen ? '' : 'hidden'}><div class="hq-panel-in">${HQ_GROUPS.map(([g, ic, items]) => `<section class="hq-grp ${curGroup && curGroup[0] === g ? 'cur' : ''}"><h4>${ic} ${g}${items.reduce((a, t) => a + (t[3] || 0), 0) ? `<span class="cnt">${items.reduce((a, t) => a + (t[3] || 0), 0)}</span>` : ''}</h4>${items.map(hqItem).join('')}</section>`).join('')}</div></div>
+    ${isAdmin() ? `<div class="hq-panel" id="hqSub" ${st.hqOpen ? '' : 'hidden'}>${epShortcut}<div class="hq-panel-in">${HQ_GROUPS.map(([g, ic, items]) => `<section class="hq-grp ${curGroup && curGroup[0] === g ? 'cur' : ''}"><h4>${ic} ${g}${items.reduce((a, t) => a + (t[3] || 0), 0) ? `<span class="cnt">${items.reduce((a, t) => a + (t[3] || 0), 0)}</span>` : ''}</h4>${items.map(hqItem).join('')}</section>`).join('')}</div></div>
     ${curGroup && !st.hqOpen ? `<nav class="hq-sub"><div class="hq-sub-in"><span class="hq-lab">본사 관리 › ${curGroup[1]} ${curGroup[0]}</span>${curGroup[2].map(hqItem).join('')}</div></nav>` : ''}` : ''}
     </header>
     <main id="main"></main>
